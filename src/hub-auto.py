@@ -28,6 +28,9 @@ def login_link():
     if a and b and a != b:
         if os.path.getmtime(loc) > os.path.getmtime(nas): open(nas, "w").write(a); return "newer login link pushed to the NAS"
         open(loc, "w").write(b); os.chmod(loc, 0o600); return "newer login link pulled from the NAS"
+def bg_sync():
+    """hub-sync.py in the background: its archive scan can take minutes over a slow link, so the bot never waits for it (hub-sync locks itself)."""
+    subprocess.Popen([sys.executable, os.path.join(H, "hub-sync.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 def self_update(st):
     if os.path.exists(os.path.join(D, "no-autoupdate")): return
     tgz = os.path.join(I, "researchhub-code.tgz")
@@ -99,7 +102,7 @@ def selftest(st):
     if real and time.time() - real[-1].get("started", 0) / 1000 < 26 * 3600: bad.append("recent failed run on %s: %s" % (real[-1].get("host"), (real[-1].get("note") or "")[:90]))
     # sync local copies, then compare this Mac's view of the NAS with the other Mac's view
     try:
-        subprocess.run([sys.executable, os.path.join(H, "hub-sync.py")], capture_output=True, timeout=120); fixed.append("resynced archive cache")
+        bg_sync(); fixed.append("archive cache resync started")
     except Exception: pass
     snap = snapshot()
     if snap["archive_files"] < 0: bad.append("NAS archive not readable")
@@ -145,7 +148,7 @@ def sync_views(st):
     if upd(ns) > upd(ls): shutil.copyfile(ns, ls)
     if time.time() - st.get("sync_ts", 0) > 300:
         st["sync_ts"] = time.time()
-        subprocess.run([sys.executable, os.path.join(H, "hub-sync.py")], capture_output=True, timeout=120)
+        bg_sync()
     # AI handoff files (rules + running log) mirrored to the NAS so every computer can read them; only the Mac that has them writes
     for nm in ("AGENTS.md", "MEMORY.md"):
         src, dst = os.path.join(H, nm), os.path.join(hl.HUB, "ai", nm)

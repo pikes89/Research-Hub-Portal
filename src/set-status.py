@@ -43,8 +43,15 @@ else:
         rec = {"started": old.get("started", now) if run else now, "finished": now, "result": a.result,
                "files": old.get("done", 0) if run else 0,
                "planned": old.get("total", 0) if run else 0, "topics": old.get("topics", []) if run else [], "note": a.note, "host": hl.me()}
-        with open(os.path.join(DATA, "runs.jsonl"), "a") as f:
-            f.write(json.dumps(rec) + "\n")
+        p = os.path.join(DATA, "runs.jsonl")
+        try: lines = open(p).read().splitlines()
+        except Exception: lines = []
+        try: same = run and json.loads(lines[-1]).get("started") == rec["started"]
+        except Exception: same = False
+        if same:  # the same run reported twice (retry after a slow NAS): replace, don't duplicate
+            lines[-1] = json.dumps(rec); tmp = p + ".tmp"; open(tmp, "w").write("\n".join(lines) + "\n"); os.replace(tmp, p)
+        else:
+            with open(p, "a") as f: f.write(json.dumps(rec) + "\n")
 if a.state == "idle":
     try: hl.release()
     except Exception: pass

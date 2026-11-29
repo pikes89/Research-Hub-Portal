@@ -7,7 +7,7 @@ import importlib.util
 sp = importlib.util.spec_from_file_location("hub_lock", os.path.join(H, "hub-lock.py")); hl = importlib.util.module_from_spec(sp); sp.loader.exec_module(hl)
 flag = os.path.join(D, "run-now"); force = False
 try:
-    sp2 = importlib.util.spec_from_file_location("hub_sync", os.path.join(H, "hub-sync.py")); hs = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(hs); hs.sync()
+    sp2 = importlib.util.spec_from_file_location("hub_sync", os.path.join(H, "hub-sync.py")); hs = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(hs); hs.sync(archive=False)  # the archive scan runs in the bot, never in the gate
 except Exception:
     pass
 try:  # refresh this Mac's bot heartbeat from here (this context can reach the NAS even when launchd cannot)

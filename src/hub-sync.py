@@ -33,18 +33,31 @@ def archive_cache(max_age=300):
         if time.time() - os.path.getmtime(out) < max_age: return "archive cache fresh"
     except OSError: pass
     if not os.path.isdir(ARCH): return "archive not reachable"
-    rows = []
-    for root, _, fs in os.walk(ARCH):
-        for f in fs:
-            if f.startswith(".") or not f.lower().endswith((".pdf", ".xlsx")): continue
-            fp = os.path.join(root, f)
-            try: rows.append([os.path.relpath(root, ARCH).split(os.sep)[0], os.path.splitext(fp)[0], os.path.getmtime(fp)])
-            except OSError: pass
-    if not rows: return "archive empty/unreadable: cache kept"
-    wr(out, {"built": time.time(), "files": rows}); return "archive cache: %d files" % len(rows)
+    # one scan at a time: over a slow link (Tailscale relay from abroad) a scan takes minutes
+    lk = os.path.join(D, "archive-scan.lock")
+    try:
+        if time.time() - os.path.getmtime(lk) < 1800: return "archive scan already running"
+    except OSError: pass
+    open(lk, "w").write(str(os.getpid()))
+    try:
+        # file dates never change once saved: only stat files not seen before (stat per file is ~0.4 s over the relay)
+        old = (rd(out) or {}).get("mt", {}); mt, rows = {}, []
+        for root, _, fs in os.walk(ARCH):
+            for f in fs:
+                if f.startswith(".") or not f.lower().endswith((".pdf", ".xlsx")): continue
+                fp = os.path.join(root, f)
+                try: mt[fp] = old[fp] if fp in old else os.path.getmtime(fp)
+                except OSError: continue
+                rows.append([os.path.relpath(root, ARCH).split(os.sep)[0], os.path.splitext(fp)[0], mt[fp]])
+        if not rows: return "archive empty/unreadable: cache kept"
+        wr(out, {"built": time.time(), "files": rows, "mt": mt}); return "archive cache: %d files (%d new)" % (len(rows), len(set(mt) - set(old)))
+    finally:
+        try: os.remove(lk)
+        except OSError: pass
 _sync = sync
-def sync():
+def sync(archive=True):
     m = _sync()
+    if not archive: return m
     try: m += "; " + archive_cache()
     except Exception as e: m += "; archive cache failed: %s" % e
     return m
