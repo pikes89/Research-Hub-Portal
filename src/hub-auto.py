@@ -189,7 +189,7 @@ def publish_view(st):
     except Exception: pass
     peer = hl.role().get("alternate") if ME == hl.role().get("primary") else hl.role().get("primary")
     pv = load(os.path.join(hl.HUB, "views", (peer or "") + ".json"), None)
-    if v.get("on_nas") and pv and pv.get("on_nas") and abs(int(v["on_nas"]) - int(pv["on_nas"])) > 3 and abs(v["ts"] - pv.get("ts", 0)) < 900 and abs(v.get("built", 0) - pv.get("built", 0)) > 900:
+    if v.get("on_nas") and pv and pv.get("on_nas") and abs(int(v["on_nas"]) - int(pv["on_nas"])) > 3 and abs(v["ts"] - pv.get("ts", 0)) < 900 and pv.get("built", 0) - v.get("built", 0) > 900:  # only the OLDER page rebuilds (abs() made the newer one rebuild every run)
         st["dash_files"] = None; st["dash_ts"] = 0   # my page is older than theirs and differs: rebuild next step
         return "dashboard differs from %s (%s vs %s on NAS): forcing a rebuild" % (peer, v["on_nas"], pv["on_nas"])
 def clean_downloads(st):

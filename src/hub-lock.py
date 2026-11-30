@@ -69,6 +69,8 @@ def peer_down():
     except Exception: return ""
     n = ph_now()
     if not (7 * 60 + 40 <= n.hour * 60 + n.minute <= 20 * 60 + 15): return ""
+    # a primary whose runs keep FAILING is down too (it "ran recently", but every run failed)
+    if b.get("errors_in_row", 0) >= 2 and time.time() - b.get("ts", 0) < 1200: return "primary failing: %d runs in a row (%s)" % (b["errors_in_row"], (b.get("last_note") or "")[:80])
     if ran_recently(pr): return ""
     if time.time() - b.get("ts", 0) > 1200: return "primary bot silent for %d min" % ((time.time() - b.get("ts", 0)) // 60)
     if b.get("issues"): return "primary unhealthy: " + "; ".join(b["issues"])[:120]
