@@ -69,6 +69,44 @@ def issues(hb):
     if not hb.get("downloads"): out.append("download folder unreadable (macOS permission?)")
     if hb.get("errors_in_row", 0) >= 2: out.append("last %d runs failed: %s" % (hb["errors_in_row"], hb.get("last_note", "")[:90]))
     return out
+BROWSER_ERR = ("not connected", "probe file did not arrive", "not verifiable", "no browser")
+def idle_secs():
+    """Seconds since anyone touched this Mac's keyboard or mouse."""
+    m = _re.search(r'"HIDIdleTime" = (\d+)', sh(["ioreg", "-c", "IOHIDSystem"]))
+    return int(m.group(1)) // 1000000000 if m else 0
+def fix_browser(st, hb):
+    """A run failed because the Claude in Chrome extension was not connected although Chrome was running.
+    Restart Chrome (normal quit, tabs restored) so the extension reconnects. Never during a run, only if nobody used
+    this Mac for 10 min, once per failed run, at most 2 times per failure streak; after that, alert a person once."""
+    note = (hb.get("last_note") or "").lower(); key = (hb.get("last_run") or {}).get("started")
+    if not hb.get("errors_in_row") or not any(k in note for k in BROWSER_ERR):
+        st.pop("chrome_fix_n", None); st.pop("chrome_fix_run", None); return None
+    if st.get("chrome_fix_run") == key: return None            # already restarted after this run; wait for the next run's result
+    try:
+        if hl.info(): return None                              # a download run holds the lock
+    except Exception: return None
+    if st.get("chrome_fix_n", 0) >= 2:
+        st["chrome_fix_run"] = key
+        return "ALERT the Claude in Chrome extension is still not connected after 2 Chrome restarts: someone must open Chrome on %s, click the Claude extension and sign in" % ME
+    if idle_secs() < 600: return None                          # someone is using this Mac: don't close their browser
+    st["chrome_fix_run"] = key; st["chrome_fix_n"] = st.get("chrome_fix_n", 0) + 1
+    sh(["pkill", "-TERM", "-x", "Google Chrome"])             # SIGTERM = normal Chrome shutdown (session saved), no permission prompt
+    for _ in range(20):
+        if not running("Google Chrome"): break
+        time.sleep(2)
+    if running("Google Chrome"): return "tried to restart Chrome for the extension, but Chrome did not quit (left it running)"
+    sh(["open", "-a", "Google Chrome", "--args", "--restore-last-session"]); time.sleep(20)
+    if not running("Claude"): sh(["open", "-g", "-a", "Claude"])
+    return "restarted Chrome so the Claude extension reconnects (attempt %d of 2; last run: %s)" % (st["chrome_fix_n"], note[:60])
+def fix_nas_hang(st):
+    """The NAS share is mounted but its folders don't answer (stale SMB mount, common over the Tailscale relay).
+    After 2 checks in a row (about 10 min): force-unmount that share and mount it again."""
+    if readable(hl.HUB, 12): st["nas_hang"] = 0; return None
+    st["nas_hang"] = st.get("nas_hang", 0) + 1
+    if st["nas_hang"] < 2: return None
+    st["nas_hang"] = 0
+    sh(["diskutil", "unmount", "force", "/Volumes/" + NAS_VOL], 40)
+    return "force-unmounted the hung NAS share and %s" % ("remounted it" if mount() else "could NOT remount it")
 def run():
     st = load(STATE, {}); acts = []
     r = hl.role(); peer = r.get("alternate") if ME == r.get("primary") else r.get("primary")
@@ -76,6 +114,9 @@ def run():
     # 1. self-heal
     if not os.path.isdir(hl.HUB):
         if mount(): acts.append("remounted the NAS")
+    else:
+        x = fix_nas_hang(st)
+        if x: acts.append(x)
     if win:
         if not running("Claude"): sh(["open", "-g", "-a", "Claude"]); acts.append("reopened Claude")
         if not running("Google Chrome"): sh(["open", "-a", "Google Chrome"]); acts.append("reopened Chrome")
@@ -94,6 +135,10 @@ def run():
           "downloads": readable(dl_dir()), "errors_in_row": eir,
           "last_run": mine[-1] if mine else None, "last_note": (mine[-1].get("note") if mine else "") or "",
           "mode": r.get("mode"), "role": "primary" if ME == r.get("primary") else "alternate", "window": win}
+    if win and nas:
+        x = fix_browser(st, hb)
+        if x and x.startswith("ALERT "): say(peer, "alert", x[6:])
+        elif x: acts.append(x)
     hb["issues"] = issues(hb)
     if nas:
         try: os.makedirs(BOTS, exist_ok=True); json.dump(hb, open(os.path.join(BOTS, ME + ".json"), "w"))
