@@ -1,0 +1,14 @@
+#pz{margin:0 0 14px;padding:16px 20px}
+#pz h3{margin:0;font:600 12px ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--teal);text-transform:uppercase}
+#pz .macs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+#pz .mac{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.04)}
+#pz .mac b{display:block}#pz .mac span{font-size:13px;color:var(--mut)}
+#pz .mac.on span{color:var(--sage)}#pz .mac.wait span{color:var(--sand)}#pz .mac.safe{border-color:var(--sage)}#pz .mac.safe em{color:var(--sage)}
+#pz .mac em{display:block;font-style:normal;font-weight:600;font-size:13px;color:var(--sand);min-height:20px}
+#pz .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#pz label{font-size:12px;color:var(--mut)}
+#pz select{display:block;margin-top:3px;padding:9px 10px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:inherit;min-height:42px}
+#pz .btn{min-height:42px;align-self:flex-end}#pz .btn:disabled{opacity:.4;cursor:default}
+#pz .btn.stop{color:var(--rose);border-color:var(--rose)}
+#pz .btn:focus-visible,#pz select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media(max-width:700px){#pz .macs{grid-template-columns:1fr}#pz .ctl>*{flex:1 1 45%}#pz select{width:100%}}

@@ -52,3 +52,12 @@ Failure counting: runs that found nothing new are not failures (`nothing_new()` 
 ## 5. Dashboard
 
 `hub-server.py` serves `dashboard.html` and JSON endpoints on `127.0.0.1:8787`. `build-dashboard.py` builds the page from the archive cache. Optional: expose it on a private tailnet with `tailscale serve`.
+
+## 6. Pause, Stop now and Resume (`hub-pause.py`)
+
+- The dashboard server writes `data/pause.local.json` (one entry per Mac) and starts the bot. `sync()` merges it with `_hub/pause.json`; the newest change to each Mac's entry wins.
+- **Pause**: a run in progress finishes, then the gate prints `SKIP (paused ...)`, also for retries, takeovers and run-now requests. If only the primary is paused, the alternate takes over.
+- **Stop now**: the run asks `hub-pause.py check` between files and ends cleanly after the current one.
+- While its Mac is paused, a bot keeps only the NAS link, heartbeat and sync alive. It opens or restarts no apps, moves no files and reports no faults.
+- "Safe to restart" needs three things: the Mac is paused, its own bot has confirmed it, and no run is active there.
+- Command line: `hub-pause.py status`, or `hub-pause.py pause|stop|resume [both|this|<host>] [1h|3h|tomorrow|manual]`.

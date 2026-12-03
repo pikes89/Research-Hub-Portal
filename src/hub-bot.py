@@ -3,12 +3,14 @@
 Each bot: (1) keeps its Mac healthy (remounts the NAS, reopens Chrome and Claude in working hours),
 (2) writes a heartbeat to the NAS (_hub/bots/<host>.json), (3) reads the other Mac's heartbeat and runs,
 (4) posts messages to the shared channel (_hub/bots/messages.jsonl) when something changes,
-(5) feeds the dashboard (/bots) through the local cache data/bots.cache.json.
+(5) feeds the dashboard (/bots) through the local cache data/bots.cache.json,
+(6) obeys Pause / Stop / Resume (hub-pause.py): while its Mac is paused it only keeps the NAS link, the heartbeat and the sync alive; it opens and restarts no apps and reports no faults.
 The alternate Mac's gate (hub-lock.py) takes over when this bot reports the primary down or unhealthy.
 CLI: hub-bot.py [run] | status | say "text" """
 import json, os, subprocess, sys, time, threading, datetime, importlib.util
 H = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(H, "data")
 sp = importlib.util.spec_from_file_location("hub_lock", os.path.join(H, "hub-lock.py")); hl = importlib.util.module_from_spec(sp); sp.loader.exec_module(hl)
+sq = importlib.util.spec_from_file_location("hub_pause", os.path.join(H, "hub-pause.py")); hp = importlib.util.module_from_spec(sq); sq.loader.exec_module(hp)
 BOTS = os.path.join(hl.HUB, "bots"); MSG = os.path.join(BOTS, "messages.jsonl")
 STATE = os.path.join(D, "bot-state.json"); CACHE = os.path.join(D, "bots.cache.json")
 ME = hl.me(); NAS_VOL = "YOUR_NAS_SHARE"
@@ -64,6 +66,7 @@ def mount():
 def issues(hb):
     out = []
     if not hb.get("nas"): out.append("NAS not reachable")
+    if (hb.get("pause") or {}).get("paused"): return out   # paused on purpose: closed apps and old failures are not faults
     if not hb.get("claude"): out.append("Claude app not running")
     if not hb.get("chrome"): out.append("Chrome not running")
     if not hb.get("downloads"): out.append("download folder unreadable (macOS permission?)")
@@ -117,7 +120,10 @@ def run():
     else:
         x = fix_nas_hang(st)
         if x: acts.append(x)
-    if win:
+    try: hp.sync(); hp.hosts()
+    except Exception as e: sys.stderr.write("pause sync: %s\n" % e)
+    pz = hp.entry()
+    if win and not pz["paused"]:
         if not running("Claude"): sh(["open", "-g", "-a", "Claude"]); acts.append("reopened Claude")
         if not running("Google Chrome"): sh(["open", "-a", "Google Chrome"]); acts.append("reopened Chrome")
     nas = os.path.isdir(hl.HUB)
@@ -134,8 +140,10 @@ def run():
     hb = {"host": ME, "ts": int(time.time()), "nas": nas, "claude": running("Claude"), "chrome": running("Google Chrome"),
           "downloads": readable(dl_dir()), "errors_in_row": eir,
           "last_run": mine[-1] if mine else None, "last_note": (mine[-1].get("note") if mine else "") or "",
-          "mode": r.get("mode"), "role": "primary" if ME == r.get("primary") else "alternate", "window": win}
-    if win and nas:
+          "mode": r.get("mode"), "role": "primary" if ME == r.get("primary") else "alternate", "window": win, "pause": pz}
+    lk = hl.info() if nas else None
+    hb["running"] = hp.running() or bool(lk and lk.get("host") == ME and not hl.expired(lk, r))
+    if win and nas and not pz["paused"]:
         x = fix_browser(st, hb)
         if x and x.startswith("ALERT "): say(peer, "alert", x[6:])
         elif x: acts.append(x)
@@ -145,6 +153,9 @@ def run():
         except Exception: hb["issues"].append("cannot write to the NAS (give %s Full Disk Access)" % sys.executable); hb["nas_write"] = False
     # 3. messages about myself
     if acts and nas: say(peer, "action", "I " + " and ".join(acts) + ".")
+    ptxt = ("I'm %s%s. No runs, and I leave Chrome and Claude alone." % (hp.text(pz), " (stop now)" if pz["stop"] else "")) if pz["paused"] else ""
+    if nas and ptxt != st.get("my_pause", ""):
+        say(peer, "info", ptxt or "I'm resumed. Downloads follow the schedule again."); st["my_pause"] = ptxt
     key = "; ".join(hb["issues"])
     if win and nas and key != st.get("my_issues", ""):  # only announce/record when the NAS is writable, so a blocked background run cannot flip the state silently
         if key: say(peer, "alert", "My problems: " + key)
@@ -155,15 +166,17 @@ def run():
     pstat = "unknown"
     if p:
         age = time.time() - p.get("ts", 0)
-        if age > 1200 and hl.ran_recently(peer): pstat = "healthy"  # bot silent but its runs are landing
+        if hp.paused(peer): pstat = "paused"   # on purpose, also when that Mac is asleep or restarting
+        elif age > 1200 and hl.ran_recently(peer): pstat = "healthy"  # bot silent but its runs are landing
         elif age > 1200: pstat = "offline"
         elif p.get("issues"): pstat = "unhealthy"
         else: pstat = "healthy"
         if win and pstat != st.get("peer_stat") and st.get("peer_stat") is not None:
             txt = {"offline": "I can't hear you (no heartbeat for %d min). Taking over if a slot comes up." % (age // 60),
                    "unhealthy": "I see problems on your side: " + "; ".join(p.get("issues", [])),
+                   "paused": "Understood, you're %s. %s" % (hp.text(hp.entry(peer)), "I'm paused too." if pz["paused"] else "I cover the schedule if I can."),
                    "healthy": "You're back and healthy. I'll step back."}[pstat]
-            say(peer, "alert" if pstat != "healthy" else "ok", txt)
+            say(peer, {"healthy": "ok", "paused": "info"}.get(pstat, "alert"), txt)
         st["peer_stat"] = pstat
         lr = p.get("last_run")
         if lr and lr.get("started") != st.get("peer_last_run"):

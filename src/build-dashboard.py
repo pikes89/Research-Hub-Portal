@@ -304,6 +304,8 @@ if OD_JS:
     h = h.replace("</body>", '<a href="/bots" style="position:fixed;right:14px;bottom:14px;background:#1a212b;border:1px solid #2b3542;border-radius:20px;padding:7px 14px;color:#5fd1c1;text-decoration:none;font:13px system-ui;z-index:50">Hub bots</a></body>', 1)
     h = h.replace("</body>", "<script>" + OD_JS.replace("</", "<\\/") + "\n" + open(os.path.join(HERE, "opendata-view.js"), encoding="utf-8").read() + "</script></body>", 1)
 
+h = h.replace("</style>", open(os.path.join(HERE, "pause-view.css"), encoding="utf-8").read() + "</style>", 1)
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "pause-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 h = h.replace("</style>", open(os.path.join(HERE, "host-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</head>", "<script>try{var _h=localStorage.getItem('rh_host');if(_h)document.documentElement.dataset.host=_h}catch(e){}</script></head>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "host-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)

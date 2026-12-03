@@ -7,6 +7,7 @@
 import os, sys, json, time, shutil, tarfile, tempfile, datetime, importlib.util, glob, re, subprocess
 H = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(H, "data")
 sp = importlib.util.spec_from_file_location("hub_lock", os.path.join(H, "hub-lock.py")); hl = importlib.util.module_from_spec(sp); sp.loader.exec_module(hl)
+sq = importlib.util.spec_from_file_location("hub_pause", os.path.join(H, "hub-pause.py")); hp = importlib.util.module_from_spec(sq); sq.loader.exec_module(hp)
 ME = hl.me(); T = os.path.expanduser("~/.claude/scheduled-tasks/portal-topic-downloads"); I = os.path.join(hl.HUB, "install")
 STATE = os.path.join(D, "auto-state.json"); MSG = os.path.join(hl.HUB, "bots", "messages.jsonl")
 def load(p, d):
@@ -90,6 +91,7 @@ def selftest(st):
     peer = hl.role().get("alternate") if ME == hl.role().get("primary") else hl.role().get("primary")
     # both bots alive, last runs
     for h in (ME, peer):
+        if hp.paused(h): ok.append("%s is %s" % (h, hp.text(hp.entry(h)))); continue   # paused on purpose
         b = load(os.path.join(hl.HUB, "bots", (h or "") + ".json"), None)
         if not b: bad.append("no heartbeat from %s" % h); continue
         if time.time() - b.get("ts", 0) > 1800 and not hl.ran_recently(h, 150): bad.append("%s silent for %d min" % (h, (time.time() - b["ts"]) // 60))
@@ -112,7 +114,8 @@ def selftest(st):
     except Exception: pass
     if slot == "pm":
         today = [r for r in (json.loads(l) for l in open(os.path.join(hl.HUB, "runs.jsonl")) if l.strip()) if hl.ph_date(r.get("started", 0) / 1000).strftime("%Y%m%d") == day] if snap["runs"] > 0 else []
-        if not today: bad.append("no download run was recorded today")
+        if not today and any(hp.entry(h)["paused"] or time.time() * 1000 - hp.entry(h)["saved"] < 86400000 for h in (ME, peer)): ok.append("no runs today (downloads were paused)")
+        elif not today: bad.append("no download run was recorded today")
         elif any(isreal(r) for r in today[-3:]): bad.append("last runs today had a real error")
         ok.append("%d runs today" % len(today))
     sc = os.path.join(hl.HUB, "synccheck.json"); rep = load(sc, {}); pe = rep.get(peer) or {}
@@ -195,7 +198,7 @@ def publish_view(st):
 def clean_downloads(st):
     """Hourly: move portal files that landed in ~/Downloads (or Chrome's download folder) onto the NAS archive, verify, then to the Trash.
     Skips files younger than 20 min and anything while a run holds the lock. Never touches other files."""
-    if time.time() - st.get("dl_clean_ts", 0) < 3600: return
+    if time.time() - st.get("dl_clean_ts", 0) < 3600 or hp.paused(): return   # paused: move no files, so the Mac can be restarted any time
     st["dl_clean_ts"] = time.time()
     try:
         if hl.info(): return          # a run is in progress

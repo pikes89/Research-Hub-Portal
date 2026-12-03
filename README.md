@@ -18,6 +18,7 @@ what has been downloaded.
 - **Self-updating**: each Mac pulls code, task text and the login link from the NAS
 - **Dashboards rebuilt automatically** by each bot whenever the archive changes, so both machines show the same numbers
 - **Sync check twice a day** (morning before the first download, evening after the last) with auto-repair, a cross-check between both machines and a report on the message channel
+- **Pause, Stop now, Resume** from either dashboard, per Mac or both, with optional auto-resume and a "safe to restart" indicator; the gate, the bots and the task all obey it
 - **Dashboard** (local web server, optional tailnet access): archive summary, library view, bot status
 - **Duplicate protection**: an ID ledger plus title matching so nothing is downloaded twice
 - Optional mirror to cloud storage (rclone) and optional document indexing (Paperless-ngx consume folder)

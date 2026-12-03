@@ -1,6 +1,8 @@
 #!/bin/bash
 # Keeps Chrome running and "awake" so the Claude in Chrome extension reconnects before a scheduled slot.
 # Usage: chrome-keepalive.sh [always]   (always = used at login)
+# Paused on the dashboard (Pause / Stop now): leave the apps closed
+python3 "$HOME/ResearchHub/hub-pause.py" paused 2>/dev/null && exit 0
 # Slots follow Philippine time (UTC+8) wherever the Mac is; wake Chrome if this or the next PH hour is a slot
 H=$(TZ=Asia/Manila date +%-H); N=$(( (H+1) % 24 ))
 IV=$(python3 -c "import json;print(json.load(open('$HOME/ResearchHub/data/schedule.local.json')).get('interval_hours',3))" 2>/dev/null || echo 3)

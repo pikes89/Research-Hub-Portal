@@ -5,6 +5,7 @@ import json, os, datetime, sys, time
 H = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(H, "data"); sys.path.insert(0, H)
 import importlib.util
 sp = importlib.util.spec_from_file_location("hub_lock", os.path.join(H, "hub-lock.py")); hl = importlib.util.module_from_spec(sp); sp.loader.exec_module(hl)
+sp_ = importlib.util.spec_from_file_location("hub_pause", os.path.join(H, "hub-pause.py")); hp = importlib.util.module_from_spec(sp_); sp_.loader.exec_module(hp)
 flag = os.path.join(D, "run-now"); force = False
 try:
     sp2 = importlib.util.spec_from_file_location("hub_sync", os.path.join(H, "hub-sync.py")); hs = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(hs); hs.sync(archive=False)  # the archive scan runs in the bot, never in the gate
@@ -15,6 +16,10 @@ try:  # refresh this Mac's bot heartbeat from here (this context can reach the N
     subprocess.run([py, os.path.join(H, "hub-bot.py")], timeout=60, capture_output=True)
 except Exception:
     pass
+try: hp.sync()
+except Exception: pass
+if hp.paused():  # owner pressed Pause / Stop: no slot, retry, takeover or run-now (a pending run-now waits for Resume)
+    print("SKIP (%s)" % hp.text(hp.entry())); sys.exit(0)
 try:
     s = json.load(open(os.path.join(D, "schedule.json")))
 except Exception:
@@ -39,5 +44,8 @@ else:
 if res.startswith("RUN"):
     ok, why = hl.decide(iv, force)
     if not ok: res = why
-    else: res = res + " [" + why + "]"
+    else:
+        res = res + " [" + why + "]"; hp.mark(True)
+        if hp.paused():  # Pause was pressed while the lock was being taken
+            hl.release(); hp.mark(False); res = "SKIP (%s)" % hp.text(hp.entry())
 print(res)

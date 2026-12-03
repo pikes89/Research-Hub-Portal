@@ -9,6 +9,7 @@ import argparse, json, os, time, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "data")
 NAS = "/Volumes/YOUR_NAS_SHARE/research-archive"
 _sp = importlib.util.spec_from_file_location("hub_lock", os.path.join(HERE, "hub-lock.py")); hl = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(hl)
+sp_ = importlib.util.spec_from_file_location("hub_pause", os.path.join(HERE, "hub-pause.py")); hp = importlib.util.module_from_spec(sp_); sp_.loader.exec_module(hp)
 ap = argparse.ArgumentParser()
 ap.add_argument("state", choices=["start", "progress", "idle"])
 ap.add_argument("--total", type=int); ap.add_argument("--done", type=int)
@@ -27,7 +28,7 @@ topics = list(old.get("topics", [])) if old.get("state") == "running" else []
 if a.topic and a.topic not in topics:
     topics.append(a.topic)
 try:
-    if a.state in ("start", "progress"): hl.renew()
+    if a.state in ("start", "progress"): hp.mark(True); hl.renew()
 except Exception:
     pass
 if a.state == "start":
@@ -59,9 +60,15 @@ if a.state == "idle":
         import importlib.util as _u
         _s = _u.spec_from_file_location("hub_sync", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hub-sync.py")); _m = _u.module_from_spec(_s); _s.loader.exec_module(_m); _m.sync()
     except Exception: pass
-s["updated"] = now
+s["updated"] = now; s["host"] = hl.me()
 txt = "window.RH_STATUS=" + json.dumps(s) + ";\n"
 for d in (HERE, NAS):
     if os.path.isdir(d):
         open(os.path.join(d, "status.js"), "w").write(txt)
 print(txt.strip())
+try:
+    if a.state == "idle": hp.mark(False)
+    else:
+        hp.sync()
+        if hp.entry()["stop"]: print("STOP REQUESTED: the owner pressed Stop now. Do not start another file; end the run as described in the task text.")
+except Exception: pass

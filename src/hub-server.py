@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Research Hub helper: serves the dashboard on http://127.0.0.1:8765 and a tiny local API
 (schedule, run log, download summary). Localhost only; no internet access; no credentials."""
-import json, os, datetime, time
+import json, os, datetime, time, subprocess, importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "data")
 ARCH = "/Volumes/YOUR_NAS_SHARE/research-archive/Portal"
+_sp = importlib.util.spec_from_file_location("hub_pause", os.path.join(HERE, "hub-pause.py")); hp = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(hp)
 PORT = 8787; OK_HOSTS = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
 TS_HOST = "your-mac.your-tailnet.ts.net"; TS_OWNER = "you@example.com"
 STATIC = {"/": "dashboard.html", "/dashboard.html": "dashboard.html", "/status.js": "status.js", "/bots": "bots.html"}
@@ -16,6 +17,24 @@ def load_schedule():
     except Exception:
         s = {}
     return {"interval_hours": min(4, max(1, int(s.get("interval_hours", 4)))), "enabled": bool(s.get("enabled", True))}
+
+def known_hosts():
+    """This Mac first. Local files only: the NAS may be blocked or slow here."""
+    r = hp.rd(hp.ROLES); me = hp.hl.me()
+    return [me] + [h for h in (r.get("primary"), r.get("alternate")) if h and h != me]
+def pause_state():
+    c = hp.rd(os.path.join(DATA, "bots.cache.json")); hs = known_hosts(); d = hp.rd(hp.LOCAL); out = []
+    for h in hs:
+        e = hp.entry(h, d); me = h == hs[0]; b = (c.get("mine") if me else c.get("theirs")) or {}
+        # own Mac: the gate reads the same local file, so it obeys at once. Other Mac: only its own heartbeat proves it got the message
+        e.update(host=h, me=me, text=hp.text(e), confirmed=me or (b.get("pause") or {}).get("saved", -1) >= e["saved"] or not e["saved"],
+                 running=hp.running() if me else bool(b.get("running")), heard=b.get("ts", 0))
+        e["safe"] = e["paused"] and e["confirmed"] and not e["running"]; out.append(e)
+    return out
+def kick_bot():
+    """Run the bot now so the change reaches the NAS without waiting for its next turn (no-op if it is already running)."""
+    try: subprocess.Popen(["launchctl", "kickstart", "gui/%d/com.researchhub.bot" % os.getuid()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception: pass
 
 def slots(iv): return [h for h in range(8, 20) if (h - 8) % iv == 0]
 
@@ -81,7 +100,8 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/state":
             recent, allr = runs(); s = load_schedule()
             return self._send(200, {"schedule": s, "slots": slots(s["interval_hours"]), "runs": recent, "summary": summary(allr),
-                                    "runNowPending": os.path.exists(os.path.join(DATA, "run-now"))})
+                                    "runNowPending": os.path.exists(os.path.join(DATA, "run-now")), "pause": pause_state()})
+        if path == "/api/pause": return self._send(200, {"macs": pause_state()})
         if path == "/api/bots":
             try: return self._send(200, open(os.path.join(DATA, "bots.cache.json"), "rb").read())
             except Exception: return self._send(200, {"messages": [], "note": "bot has not run yet"})
@@ -104,6 +124,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "interval_hours must be 1, 2, 3 or 4"})
             json.dump({"interval_hours": iv, "enabled": body.get("enabled", True), "saved": int(time.time() * 1000)}, open(os.path.join(DATA, "schedule.local.json"), "w"))
             return self._send(200, {"schedule": load_schedule(), "slots": slots(iv)})
+        if self.path == "/api/pause":
+            try: hp.apply(body.get("action"), body.get("target", "both"), body.get("duration", "manual"), known_hosts())
+            except (ValueError, TypeError) as e: return self._send(400, {"error": str(e)})
+            kick_bot(); return self._send(200, {"macs": pause_state()})
         if self.path == "/api/runnow":
             open(os.path.join(DATA, "run-now"), "w").close(); return self._send(200, {"runNowPending": True})
         self._send(404, {"error": "not found"})

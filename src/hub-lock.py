@@ -62,13 +62,19 @@ def ran_recently(host, mins=100):
                     break
         except Exception: pass
     return False
+def paused(host):
+    """Pause state of a Mac as shared through the NAS (see hub-pause.py)."""
+    try: e = json.load(open(os.path.join(HUB, "pause.json"))).get(host) or {}
+    except Exception: return False
+    return bool(e.get("paused")) and (not e.get("until") or time.time() < e["until"])
 def peer_down():
     """Reason string if the primary's bot reports it offline or unhealthy during working hours, else ''. Used so the alternate takes over fast."""
     r = role(); pr = r.get("primary")
     try: b = json.load(open(os.path.join(HUB, "bots", pr + ".json")))
-    except Exception: return ""
+    except Exception: b = {"ts": time.time()}
     n = ph_now()
     if not (7 * 60 + 40 <= n.hour * 60 + n.minute <= 20 * 60 + 15): return ""
+    if paused(pr): return "primary is paused by the owner"
     # a primary whose runs keep FAILING is down too (it "ran recently", but every run failed)
     if b.get("errors_in_row", 0) >= 2 and time.time() - b.get("ts", 0) < 1200: return "primary failing: %d runs in a row (%s)" % (b["errors_in_row"], (b.get("last_note") or "")[:80])
     if ran_recently(pr): return ""

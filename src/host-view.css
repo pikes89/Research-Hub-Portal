@@ -4,7 +4,7 @@
 #hostbar .hc.me b:after{content:"  · this computer";color:var(--teal);font-weight:400;font-size:12px}
 #hostbar .st{font-size:13px}.hc.run .st{color:var(--sage)}.hc.off .st{color:var(--rose)}.hc.bad .st{color:var(--sand)}
 #hostbar .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mut)}
-#hostbar .run .dot{background:var(--sage);animation:hp 1.2s infinite}.off .dot{background:var(--rose)}.bad .dot{background:var(--sand)}
+#hostbar .run .dot{background:var(--sage);animation:hp 1.2s infinite}.off .dot{background:var(--rose)}.bad .dot{background:var(--sand)}.hc.pz .st{color:var(--sand)}.pz .dot{background:var(--sand)}
 @keyframes hp{50%{opacity:.25}}
 #hostbar small{color:var(--mut)}
 /* per-computer theme: same layout, different colours */
