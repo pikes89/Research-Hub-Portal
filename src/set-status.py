@@ -45,14 +45,14 @@ else:
                "files": old.get("done", 0) if run else 0,
                "planned": old.get("total", 0) if run else 0, "topics": old.get("topics", []) if run else [], "note": a.note, "host": hl.me()}
         p = os.path.join(DATA, "runs.jsonl")
-        try: lines = open(p).read().splitlines()
-        except Exception: lines = []
+        lines = (hl.rtext(p) or "").splitlines()
         try: same = run and json.loads(lines[-1]).get("started") == rec["started"]
         except Exception: same = False
         if same:  # the same run reported twice (retry after a slow NAS): replace, don't duplicate
-            lines[-1] = json.dumps(rec); tmp = p + ".tmp"; open(tmp, "w").write("\n".join(lines) + "\n"); os.replace(tmp, p)
+            lines[-1] = json.dumps(rec)
+            if not hl.put(p, "\n".join(lines) + "\n"): raise SystemExit("could not rewrite runs.jsonl on the NAS (SMB); run set-status again")
         else:
-            with open(p, "a") as f: f.write(json.dumps(rec) + "\n")
+            if not hl.append(p, json.dumps(rec)): raise SystemExit("could not add the run record to runs.jsonl (SMB); run set-status again")
 if a.state == "idle":
     try: hl.release()
     except Exception: pass

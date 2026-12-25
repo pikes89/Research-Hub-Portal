@@ -38,23 +38,15 @@ def in_window():
     n = hl.ph_now(); m = n.hour * 60 + n.minute
     return 7 * 60 + 40 <= m <= 20 * 60 + 15
 def load(p, d):
-    try: return json.load(open(p))
-    except Exception: return d
+    x = hl.jload(p); return d if x is None else x
 def say(to, kind, text):
     rec = {"ts": int(time.time()), "from": ME, "to": to, "kind": kind, "text": text}
-    try:
-        os.makedirs(BOTS, exist_ok=True)
-        with open(MSG, "a") as f: f.write(json.dumps(rec) + "\n")
+    try: os.makedirs(BOTS, exist_ok=True)
     except Exception: pass
+    hl.append(MSG, json.dumps(rec))
     return rec
 def my_runs(n=40):
-    out = []
-    try:
-        for l in open(os.path.join(hl.HUB, "runs.jsonl")):
-            try: out.append(json.loads(l))
-            except Exception: pass
-    except Exception: pass
-    return out
+    return hl.jlines(os.path.join(hl.HUB, "runs.jsonl"))
 def mount():
     for host in ("192.168.1.50", "100.64.0.10"):
         if subprocess.run(["ping", "-c1", "-W2", host], capture_output=True).returncode: continue
@@ -83,13 +75,15 @@ def fix_browser(st, hb):
     this Mac for 10 min, once per failed run, at most 2 times per failure streak; after that, alert a person once."""
     note = (hb.get("last_note") or "").lower(); key = (hb.get("last_run") or {}).get("started")
     if not hb.get("errors_in_row") or not any(k in note for k in BROWSER_ERR):
-        st.pop("chrome_fix_n", None); st.pop("chrome_fix_run", None); return None
+        st.pop("chrome_fix_n", None); st.pop("chrome_fix_run", None); st.pop("chrome_alerted", None); return None
     if st.get("chrome_fix_run") == key: return None            # already restarted after this run; wait for the next run's result
     try:
         if hl.info(): return None                              # a download run holds the lock
     except Exception: return None
     if st.get("chrome_fix_n", 0) >= 2:
         st["chrome_fix_run"] = key
+        if st.get("chrome_alerted"): return None                # alert a person once per failure streak, not every hour
+        st["chrome_alerted"] = True
         return "ALERT the Claude in Chrome extension is still not connected after 2 Chrome restarts: someone must open Chrome on %s, click the Claude extension and sign in" % ME
     if idle_secs() < 600: return None                          # someone is using this Mac: don't close their browser
     st["chrome_fix_run"] = key; st["chrome_fix_n"] = st.get("chrome_fix_n", 0) + 1
@@ -149,14 +143,15 @@ def run():
         elif x: acts.append(x)
     hb["issues"] = issues(hb)
     if nas:
-        try: os.makedirs(BOTS, exist_ok=True); json.dump(hb, open(os.path.join(BOTS, ME + ".json"), "w"))
-        except Exception: hb["issues"].append("cannot write to the NAS (give %s Full Disk Access)" % sys.executable); hb["nas_write"] = False
+        try: os.makedirs(BOTS, exist_ok=True)
+        except Exception: pass
+        if not hl.put(os.path.join(BOTS, ME + ".json"), json.dumps(hb)): hb["issues"].append("cannot write to the NAS (SMB error, or %s lacks Full Disk Access)" % sys.executable); hb["nas_write"] = False
     # 3. messages about myself
     if acts and nas: say(peer, "action", "I " + " and ".join(acts) + ".")
     ptxt = ("I'm %s%s. No runs, and I leave Chrome and Claude alone." % (hp.text(pz), " (stop now)" if pz["stop"] else "")) if pz["paused"] else ""
     if nas and ptxt != st.get("my_pause", ""):
         say(peer, "info", ptxt or "I'm resumed. Downloads follow the schedule again."); st["my_pause"] = ptxt
-    key = "; ".join(hb["issues"])
+    key = _re.sub(r"\d+", "#", "; ".join(hb["issues"]))   # same problem with a higher run count is not news: announce changes only
     if win and nas and key != st.get("my_issues", ""):  # only announce/record when the NAS is writable, so a blocked background run cannot flip the state silently
         if key: say(peer, "alert", "My problems: " + key)
         elif st.get("my_issues"): say(peer, "ok", "I'm healthy again.")
@@ -183,12 +178,11 @@ def run():
             if st.get("peer_last_run") is not None:
                 say(peer, "info", "Saw your run: %s, %s files%s" % (lr.get("result"), lr.get("files"), (" (" + lr["note"][:80] + ")") if lr.get("note") else ""))
             st["peer_last_run"] = lr.get("started")
-    json.dump(st, open(STATE, "w"))
+    hl.put(STATE, json.dumps(st))
     # 5. dashboard cache
     msgs = []
-    try: msgs = [json.loads(l) for l in open(MSG)][-60:]
-    except Exception: pass
-    json.dump({"me": ME, "peer": peer, "updated": int(time.time()), "lock": (hl.info() if nas else None), "mine": hb, "theirs": p, "peer_status": pstat, "messages": msgs}, open(CACHE, "w"))
+    msgs = hl.jlines(MSG)[-60:]
+    hl.put(CACHE, json.dumps({"me": ME, "peer": peer, "updated": int(time.time()), "lock": (hl.info() if nas else None), "mine": hb, "theirs": p, "peer_status": pstat, "messages": msgs}))
     try:  # automation: login link sync, self-update, daily self-test
         spa = importlib.util.spec_from_file_location("hub_auto", os.path.join(H, "hub-auto.py")); A = importlib.util.module_from_spec(spa); spa.loader.exec_module(A); A.main()
     except Exception as e: sys.stderr.write("auto: %s\n" % e)
@@ -197,8 +191,7 @@ if __name__ == "__main__":
     a = sys.argv[1:2]
     if a == ["say"]: say("all", "chat", sys.argv[2]); print("sent")
     elif a == ["inbox"]:  # recent messages from the other Mac's bot (last 12 h), for the task to read
-        try: L = [json.loads(l) for l in open(MSG)]
-        except Exception: L = []
+        L = hl.jlines(MSG)
         for m in [m for m in L if m.get("from") != ME and m.get("to") in (ME, "all", "", None) and time.time() - m.get("ts", 0) < 43200][-8:]:
             print("[%s] %s (%s): %s" % (datetime.datetime.fromtimestamp(m["ts"]).strftime("%H:%M"), m["from"], m.get("kind"), m.get("text", "")[:240]))
     elif a == ["status"]: print(json.dumps(load(CACHE, {}), indent=1)[:3000])

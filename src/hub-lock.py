@@ -15,15 +15,60 @@ def ph_date(ts):
 def me():
     try: return subprocess.check_output(["scutil", "--get", "LocalHostName"], text=True).strip().lower()
     except Exception: return os.uname().nodename.split(".")[0].lower()
-def role():
-    try: return json.load(open(ROLE))
-    except Exception: return {"mode": "auto", "primary": "", "alternate": "", "lock_minutes": 25}
-def info():
-    try: return json.load(open(INFO))
+def _close(f):
+    try: f.close()
+    except OSError: pass   # this SMB mount answers EBADF on closing files opened for reading; the data read is fine
+def rtext(p):
+    """Read a whole text file from the NAS; None if missing/unreadable."""
+    try: f = open(p, errors="replace")
     except Exception: return None
+    try: return f.read()
+    except Exception: return None
+    finally: _close(f)
+def jload(p, d=None):
+    """Read a JSON file (NAS-safe)."""
+    t = rtext(p)
+    try: return json.loads(t) if t is not None else d
+    except Exception: return d
+def jlines(p):
+    """Read a .jsonl file; skip damaged lines instead of failing the whole read."""
+    out = []
+    for l in (rtext(p) or "").splitlines():
+        if not l.strip(): continue
+        try: out.append(json.loads(l))
+        except Exception: pass
+    return out
+def put(p, text):
+    """Write a small file safely on the NAS: temp file + rename, 2 tries (the SMB link can fail on close). True if written.
+    Follows symlinks (data/runs.jsonl -> NAS), so the link itself is never replaced by a local file."""
+    p = os.path.realpath(p)
+    for i in range(2):
+        tmp = "%s.%d.tmp" % (p, os.getpid())
+        try:
+            with open(tmp, "w") as f: f.write(text)
+            os.replace(tmp, p); return True
+        except Exception:
+            try: os.remove(tmp)
+            except Exception: pass
+            if i == 0: time.sleep(1)
+    return False
+def append(p, line):
+    """Append one line in a single write; 2 tries."""
+    for i in range(2):
+        try:
+            with open(p, "a") as f: f.write(line.rstrip("\n") + "\n")
+            return True
+        except Exception:
+            if i == 0: time.sleep(1)
+    return False
+def role():
+    return jload(ROLE) or {"mode": "auto", "primary": "", "alternate": "", "lock_minutes": 25}
+def info():
+    return jload(INFO)
 def expired(i, r): return (not i) or time.time() > i.get("renewed", 0) + int(r.get("lock_minutes", 25)) * 60
 def _write(host):
-    json.dump({"host": host, "renewed": time.time(), "since": (info() or {}).get("since", time.time()) if (info() or {}).get("host") == host else time.time()}, open(INFO, "w"))
+    i = info() or {}
+    put(INFO, json.dumps({"host": host, "renewed": time.time(), "since": i.get("since", time.time()) if i.get("host") == host else time.time()}))
 def acquire():
     if not os.path.isdir(HUB): return False, "NAS hub folder not reachable"
     h, r = me(), role()
@@ -64,14 +109,12 @@ def ran_recently(host, mins=100):
     return False
 def paused(host):
     """Pause state of a Mac as shared through the NAS (see hub-pause.py)."""
-    try: e = json.load(open(os.path.join(HUB, "pause.json"))).get(host) or {}
-    except Exception: return False
+    e = (jload(os.path.join(HUB, "pause.json")) or {}).get(host) or {}
     return bool(e.get("paused")) and (not e.get("until") or time.time() < e["until"])
 def peer_down():
     """Reason string if the primary's bot reports it offline or unhealthy during working hours, else ''. Used so the alternate takes over fast."""
     r = role(); pr = r.get("primary")
-    try: b = json.load(open(os.path.join(HUB, "bots", pr + ".json")))
-    except Exception: b = {"ts": time.time()}
+    b = jload(os.path.join(HUB, "bots", (pr or "") + ".json")) or {"ts": time.time()}
     n = ph_now()
     if not (7 * 60 + 40 <= n.hour * 60 + n.minute <= 20 * 60 + 15): return ""
     if paused(pr): return "primary is paused by the owner"

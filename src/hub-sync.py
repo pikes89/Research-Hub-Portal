@@ -8,10 +8,17 @@ import json, os, shutil
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 LOCAL, NAS = os.path.join(D, "schedule.local.json"), os.path.join(D, "schedule.json")  # schedule.json is a link to the NAS
 def rd(p):
-    try: return json.load(open(p))
+    try: f = open(p)
     except Exception: return None
+    try: return json.load(f)
+    except Exception: return None
+    finally:
+        try: f.close()
+        except OSError: pass   # the SMB mount answers EBADF on closing read files; the data is fine
 def wr(p, s):
-    tmp = p + ".tmp"; json.dump(s, open(tmp, "w")); os.replace(tmp, p)
+    p = os.path.realpath(p); tmp = p + ".tmp"
+    with open(tmp, "w") as f: json.dump(s, f)
+    os.replace(tmp, p)
 def sync():
     l, n = rd(LOCAL), rd(NAS)
     if l is None and n is None: return "no schedule found (NAS not mounted?)"
@@ -38,11 +45,11 @@ def archive_cache(max_age=300):
     try:
         if time.time() - os.path.getmtime(lk) < 1800: return "archive scan already running"
     except OSError: pass
-    open(lk, "w").write(str(os.getpid()))
+    with open(lk, "w") as f: f.write(str(os.getpid()))
     try:
         # file dates never change once saved: only stat files not seen before (stat per file is ~0.4 s over the relay)
-        old = (rd(out) or {}).get("mt", {}); mt, rows = {}, []
-        for root, _, fs in os.walk(ARCH):
+        old = (rd(out) or {}).get("mt", {}); mt, rows, errs = {}, [], []
+        for root, _, fs in os.walk(ARCH, onerror=errs.append):   # os.walk silently skips folders the NAS fails to list: count those
             for f in fs:
                 if f.startswith(".") or not f.lower().endswith((".pdf", ".xlsx")): continue
                 fp = os.path.join(root, f)
@@ -50,6 +57,8 @@ def archive_cache(max_age=300):
                 except OSError: continue
                 rows.append([os.path.relpath(root, ARCH).split(os.sep)[0], os.path.splitext(fp)[0], mt[fp]])
         if not rows: return "archive empty/unreadable: cache kept"
+        # a NAS hiccup mid-scan gives a partial list (2026-12-25: 994 of 4206 files, once 0): keep the old cache instead
+        if errs or (old and len(rows) < 0.9 * len(old)): return "archive scan incomplete (%d of %d files, %d folder errors): cache kept" % (len(rows), len(old), len(errs))
         wr(out, {"built": time.time(), "files": rows, "mt": mt}); return "archive cache: %d files (%d new)" % (len(rows), len(set(mt) - set(old)))
     finally:
         try: os.remove(lk)

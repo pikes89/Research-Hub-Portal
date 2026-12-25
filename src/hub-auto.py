@@ -11,11 +11,9 @@ sq = importlib.util.spec_from_file_location("hub_pause", os.path.join(H, "hub-pa
 ME = hl.me(); T = os.path.expanduser("~/.claude/scheduled-tasks/portal-topic-downloads"); I = os.path.join(hl.HUB, "install")
 STATE = os.path.join(D, "auto-state.json"); MSG = os.path.join(hl.HUB, "bots", "messages.jsonl")
 def load(p, d):
-    try: return json.load(open(p))
-    except Exception: return d
+    x = hl.jload(p); return d if x is None else x
 def say(kind, text):
-    try: open(MSG, "a").write(json.dumps({"ts": int(time.time()), "from": ME, "to": "all", "kind": kind, "text": text}) + "\n")
-    except Exception: pass
+    hl.append(MSG, json.dumps({"ts": int(time.time()), "from": ME, "to": "all", "kind": kind, "text": text}))
 def rd(p):
     try: return open(p).read()
     except Exception: return None
@@ -97,8 +95,7 @@ def selftest(st):
         if time.time() - b.get("ts", 0) > 1800 and not hl.ran_recently(h, 150): bad.append("%s silent for %d min" % (h, (time.time() - b["ts"]) // 60))
         for i in b.get("issues", []): bad.append("%s: %s" % (h, i[:100]))
     # recent runs: real failures only
-    try: runs = [json.loads(l) for l in open(os.path.join(hl.HUB, "runs.jsonl"))][-6:]
-    except Exception: runs = []
+    runs = hl.jlines(os.path.join(hl.HUB, "runs.jsonl"))[-6:]
     isreal = lambda r: r.get("result") == "error" and not re.search(r"already|nothing new", (r.get("note") or "").lower())
     real = [r for r in runs if isreal(r) and not any(x.get("host") == r.get("host") and x.get("started", 0) > r.get("started", 0) and not isreal(x) for x in runs)]  # already recovered
     if real and time.time() - real[-1].get("started", 0) / 1000 < 26 * 3600: bad.append("recent failed run on %s: %s" % (real[-1].get("host"), (real[-1].get("note") or "")[:90]))
@@ -113,7 +110,7 @@ def selftest(st):
         if snap["archive_files"] > 0 and abs(cn - snap["archive_files"]) > max(5, snap["archive_files"] // 20): bad.append("dashboard archive list has %d entries but the NAS has %d files" % (cn, snap["archive_files"]))
     except Exception: pass
     if slot == "pm":
-        today = [r for r in (json.loads(l) for l in open(os.path.join(hl.HUB, "runs.jsonl")) if l.strip()) if hl.ph_date(r.get("started", 0) / 1000).strftime("%Y%m%d") == day] if snap["runs"] > 0 else []
+        today = [r for r in hl.jlines(os.path.join(hl.HUB, "runs.jsonl")) if hl.ph_date(r.get("started", 0) / 1000).strftime("%Y%m%d") == day] if snap["runs"] > 0 else []
         if not today and any(hp.entry(h)["paused"] or time.time() * 1000 - hp.entry(h)["saved"] < 86400000 for h in (ME, peer)): ok.append("no runs today (downloads were paused)")
         elif not today: bad.append("no download run was recorded today")
         elif any(isreal(r) for r in today[-3:]): bad.append("last runs today had a real error")
@@ -130,11 +127,9 @@ def selftest(st):
     st["check_" + slot] = day; st["selftest_day"] = day
     entry = {"day": day, "slot": slot, "ts": int(time.time()), "ok": not bad, "problems": bad, "fixed": fixed, "snap": snap}
     rep[ME] = entry
-    try: json.dump(rep, open(sc, "w"))
-    except Exception: pass
+    hl.put(sc, json.dumps(rep))
     old = load(os.path.join(hl.HUB, "selftest.json"), {}); old[ME] = {k: entry[k] for k in ("day", "ts", "ok", "problems", "fixed")}; old[ME]["slot"] = slot
-    try: json.dump(old, open(os.path.join(hl.HUB, "selftest.json"), "w"))
-    except Exception: pass
+    hl.put(os.path.join(hl.HUB, "selftest.json"), json.dumps(old))
     say("ok" if not bad else "alert", "%s sync check %s: %s%s" % ("Morning (before first download)" if slot == "am" else "Evening (after last download)", day, "OK" if not bad else "; ".join(bad), (" (fixed: " + ", ".join(fixed) + ")") if fixed else ""))
     return "%s sync check %s" % (slot, "ok" if not bad else "problems")
 def sync_views(st):
@@ -184,12 +179,11 @@ def publish_view(st):
         for k, lab in (("downloaded", "Downloaded"), ("on_nas", "On NAS")):
             m = re.search(r"<b>([\d/]+)</b><span>" + lab, h); v[k] = m.group(1) if m else None
         v["page_bytes"] = len(h); vd = os.path.join(hl.HUB, "views"); os.makedirs(vd, exist_ok=True)
-        open(os.path.join(vd, ME + ".html"), "w").write(h)
+        if not hl.put(os.path.join(vd, ME + ".html"), h): v["error"] = "page copy to the NAS failed (SMB)"
     except Exception as e: v["error"] = str(e)[:100]
     try: v["built"] = int(os.path.getmtime(os.path.join(H, "dashboard.html")))
     except Exception: pass
-    try: json.dump(v, open(os.path.join(hl.HUB, "views", ME + ".json"), "w"))
-    except Exception: pass
+    hl.put(os.path.join(hl.HUB, "views", ME + ".json"), json.dumps(v))
     peer = hl.role().get("alternate") if ME == hl.role().get("primary") else hl.role().get("primary")
     pv = load(os.path.join(hl.HUB, "views", (peer or "") + ".json"), None)
     if v.get("on_nas") and pv and pv.get("on_nas") and abs(int(v["on_nas"]) - int(pv["on_nas"])) > 3 and abs(v["ts"] - pv.get("ts", 0)) < 900 and pv.get("built", 0) - v.get("built", 0) > 900:  # only the OLDER page rebuilds (abs() made the newer one rebuild every run)
@@ -254,7 +248,7 @@ def main():
             r = fn()
             if r: acts.append(r)
         except Exception as e: acts.append("auto error: %s" % e)
-    json.dump(st, open(STATE, "w"))
+    hl.put(STATE, json.dumps(st))
     if acts: say("action", "; ".join(acts))
     return acts
 if __name__ == "__main__": print(main())

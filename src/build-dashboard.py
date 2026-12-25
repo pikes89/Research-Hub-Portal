@@ -13,6 +13,15 @@ TEMPLATE = os.path.join(HERE, "dashboard-mock.html")
 OUT = os.path.join(HERE, "dashboard.html")
 SRC = "/Volumes/YOUR_NAS_SHARE/research-archive/Portal"
 NAS_SHARE = "/Volumes/YOUR_NAS_SHARE"
+
+def walk_all(top):
+    """os.walk that notices folders the NAS failed to list (os.walk skips them silently, which once gave a dashboard with 0 or 994 of 4206 files).
+    Tries twice; if a folder still fails, stop: the previous dashboard stays in place."""
+    for attempt in range(2):
+        errs = []; out = list(os.walk(top, onerror=errs.append))
+        if not errs: return out
+        time.sleep(3)
+    sys.exit("NAS listing incomplete (%d folder errors, e.g. %s): dashboard not rebuilt" % (len(errs), str(errs[0])[:80]))
 NAS_ARCHIVE = NAS_SHARE + "/research-archive/Portal"
 PAPERLESS = "http://192.168.1.50:8010"
 SMB_BASE = "smb://192.168.1.50/YOUR_NAS_SHARE/research-archive/Portal/"
@@ -42,7 +51,7 @@ for r in rows:
 files = []  # relative path under Portal
 mtimes = {}
 if os.path.isdir(SRC):
-    for root, _, fs in os.walk(SRC):
+    for root, _, fs in walk_all(SRC):
         for f in fs:
             if f.lower().endswith((".pdf", ".xlsx")) and not f.startswith("."):
                 rel = os.path.relpath(os.path.join(root, f), SRC)
@@ -84,7 +93,7 @@ for score, ri, ext, f in cand:
 
 nas_files = set()
 if os.path.isdir(NAS_ARCHIVE):
-    for root, _, fs in os.walk(NAS_ARCHIVE):
+    for root, _, fs in walk_all(NAS_ARCHIVE):
         nas_files |= {os.path.relpath(os.path.join(root, f), NAS_ARCHIVE) for f in fs}
 
 cloud = set()
