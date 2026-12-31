@@ -63,8 +63,10 @@ def snapshot():
     sp3 = importlib.util.spec_from_file_location("ah", os.path.join(H, "already-have.py")); ah_ = importlib.util.module_from_spec(sp3)
     try: sp3.loader.exec_module(ah_)
     except Exception: pass
-    try: arch = sum(len(f) for _, _, f in os.walk(ah_.ARCH))
+    errs = []   # os.walk hides listing errors: a hung NAS used to count as 0 files and trigger an empty dashboard (2026-12-31)
+    try: arch = sum(len(f) for _, _, f in os.walk(ah_.ARCH, onerror=errs.append))
     except Exception: arch = -1
+    if errs or arch == 0: arch = -1
     return {"runs": n(os.path.join(hl.HUB, "runs.jsonl")), "ledger": n(os.path.join(hl.HUB, "ledger.jsonl")), "schedule_saved": sch.get("saved", 0), "archive_files": arch}
 def selftest(st):
     """Twice a day: SLOT am = first bot run after 07:00 (before the first download window at 07:40); SLOT pm = first run after 20:30
@@ -137,6 +139,26 @@ def selftest(st):
         except Exception: pass
     say("ok" if not bad else "alert", "%s sync check %s: %s%s" % ("Morning (before first download)" if slot == "am" else "Evening (after last download)", day, "OK" if not bad else "; ".join(bad), (" (fixed: " + ", ".join(fixed) + ")") if fixed else ""))
     return "%s sync check %s" % (slot, "ok" if not bad else "problems")
+def merge_taxonomy(a, b):
+    """Union of two taxonomy.json dicts (industry > topic > folders); nothing is ever dropped."""
+    out = json.loads(json.dumps(a))
+    for ind, tops in (b.get("industries") or {}).items():
+        for top, fos in tops.items():
+            L = out.setdefault("industries", {}).setdefault(ind, {}).setdefault(top, [])
+            for f in fos:
+                if f not in L: L.append(f)
+    return out
+def taxonomy_link():
+    """taxonomy.json (archive folder -> Industry > Topic) is shared on the NAS like duplicates.json, so both dashboards file topics
+    the same way; the first time, each Mac merges its own copy into the shared one, then links to it."""
+    lt, nt = os.path.join(H, "taxonomy.json"), os.path.join(hl.HUB, "taxonomy.json")
+    if os.path.islink(lt) and os.path.realpath(lt) == os.path.realpath(nt): return
+    mine = load(lt, None); shared = load(nt, None)
+    if mine is None and shared is None: return
+    merged = merge_taxonomy(shared, mine) if shared and mine else (shared or mine)
+    if not hl.put(nt, json.dumps(merged, indent=2)): return
+    if os.path.exists(lt) or os.path.islink(lt): os.replace(lt, lt + ".local-bak")
+    os.symlink(nt, lt); say("action", "taxonomy.json now shared on the NAS (merged this Mac's copy)")
 def sync_views(st):
     """Every run: make this Mac's dashboard inputs equal to the shared NAS state, so both Macs show the same page.
     - status.js (last run / running now): the NAS copy is written by whichever Mac ran last; take it if newer.
@@ -146,6 +168,7 @@ def sync_views(st):
     if os.path.exists(nj) and os.path.realpath(dj) != os.path.realpath(nj):
         if os.path.exists(dj): os.rename(dj, dj + ".local-bak")
         os.symlink(nj, dj); acts.append("linked shared duplicates list")
+    taxonomy_link()
     ns, ls = os.path.join(os.path.dirname(hl.HUB), "status.js"), os.path.join(H, "status.js")
     upd = lambda p: int((re.search(r'"updated": *(\d+)', rd(p) or "") or [0, 0])[1] or 0)
     if upd(ns) > upd(ls): shutil.copyfile(ns, ls)
@@ -171,7 +194,8 @@ def refresh_dashboard(st):
     except Exception: pass
     n = snapshot()["archive_files"]
     if n < 0: return
-    key = "%d|%s|%s" % (n, sig(os.path.join(H, "build-dashboard.py")), sig(os.path.join(hl.HUB, "duplicates.json")))
+    key = "%d|%s" % (n, "|".join(sig(p) for p in [os.path.join(H, f) for f in ("build-dashboard.py", "libmap.py", "libmap-view.js", "library-view.js", "taxonomy.json")]
+                                         + [os.path.join(hl.HUB, "duplicates.json")]))   # a change to any page part rebuilds it
     if key == st.get("dash_files") and time.time() - st.get("dash_ts", 0) < 6 * 3600: return
     st["dash_ts"] = time.time()
     r = subprocess.run([sys.executable, os.path.join(H, "build-dashboard.py")], capture_output=True, text=True, timeout=400, cwd=H)

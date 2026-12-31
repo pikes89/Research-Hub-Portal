@@ -48,6 +48,9 @@ TITLE_FIX = {"941137": "AI venture capital investment by region", "1659739": "Fa
 for r in rows:
     r[0] = TITLE_FIX.get(r[3].split("/")[0], r[0])
 
+if not os.path.isdir(SRC) or not os.path.isdir(NAS_ARCHIVE):
+    # 2026-12-31: a hung NAS made isdir() false and the bot built a dashboard with 0 files: never build without the archive
+    sys.exit("NAS archive not reachable: dashboard not rebuilt (the previous one stays)")
 files = []  # relative path under Portal
 mtimes = {}
 if os.path.isdir(SRC):
@@ -100,7 +103,7 @@ cloud = set()
 # Only the Mac with rclone + Google Drive access can list the cloud copy; it shares the list on the NAS so the other Mac shows the same status.
 CLOUD_LIST = NAS_SHARE + "/research-archive/_hub/cloud-list.txt"
 try:
-    out = subprocess.run(["rclone", "lsf", "-R", "--files-only", "gdrive:research-archive/Portal"],
+    out = subprocess.run(["rclone", "lsf", "-R", "--files-only", "gdrive-own:research-hub-archive/Portal"],
                          capture_output=True, text=True, timeout=60).stdout
     cloud = {l.strip() for l in out.splitlines() if l.strip()}
     if cloud and os.path.isdir(os.path.dirname(CLOUD_LIST)):
@@ -244,6 +247,19 @@ TAXO = json.load(open(os.path.join(HERE, "taxonomy.json")))["industries"]
 SITE = json.load(open(os.path.join(HERE, "portal-sitemap.json")))
 INDUSTRIES = SITE["industries"]
 _f2ind = {fo: (ind, top) for ind, tops in TAXO.items() for top, fos in tops.items() for fo in fos}
+def _fkey(fo):   # 'CybercrimeAndFraud' ~ 'CybercrimeFraud', 'HealthInsuranceInThePhilippines' ~ 'HealthInsurancePH'
+    k = re.sub(r"(And|In|The|Of|For)(?=[A-Z]|$)", "", fo).lower().replace("philippines", "ph")
+    return k
+_fuzzy = {re.sub(r"[^a-z]", "", re.sub(r"\b(and|in|the|of|for)\b", "", top.lower())): (ind, top) for ind, tops in TAXO.items() for top in tops}
+_fuzzy.update({_fkey(fo): v for fo, v in _f2ind.items()})   # folder names win over topic names
+def ind_of(fo):
+    """Industry and topic of an archive folder: exact taxonomy entry, else a spelling variant, else a folder whose name starts the same."""
+    if fo in _f2ind: return _f2ind[fo]
+    k = _fkey(fo)
+    if k in _fuzzy: return _fuzzy[k]
+    # new folders made by add-topic ('AIInThePhilippines') inherit from the longest known folder their name starts with ('AI')
+    best = max((kk for kk in _fuzzy if (k.startswith(kk) and len(kk) >= 2) or (len(k) >= 6 and kk.startswith(k))), key=len, default=None)
+    return _fuzzy[best] if best else ("Other", fo)
 _PREF = ["Asia", "Europe", "North America", "Africa", "Australia and Oceania", "Central and South America"]
 _c2r = {}
 for _r in _PREF:
@@ -251,8 +267,10 @@ for _r in _PREF:
         _c2r.setdefault(_c, _r)
 _ALIAS = {"U.S.": "United States", "US": "United States", "USA": "United States", "UK": "United Kingdom", "U.K.": "United Kingdom",
           "UAE": "United Arab Emirates", "South Korea": "South Korea", "Burma": "Myanmar [Burma]"}
-_REGKW = [("asia-pacific", "APAC"), ("apac", "APAC"), ("middle east", "MENA"), ("mena", "MENA"), ("latin america", "Latin America and the Caribbean"),
-          ("north america", "North America"), ("europe", "Europe"), ("african", "Africa"), ("africa", "Africa"), ("oecd", "OECD"), ("worldwide", "Worldwide"), ("global", "Worldwide")]
+_DEMONYM = [("philippine", "Philippines"), ("philhealth", "Philippines"), ("americans", "United States"), ("european union", ""), ("eu 27", ""), ("eu-27", "")]
+_REGKW = [("asia-pacific", "APAC"), ("asia pacific", "APAC"), ("apac", "APAC"), ("european union", "Europe"), ("eu 27", "Europe"), ("eu-27", "Europe"), ("middle east", "MENA"), ("mena", "MENA"), ("latin america", "Latin America and the Caribbean"),
+          ("north america", "North America"), ("europe", "Europe"), ("african", "Africa"), ("africa", "Africa"), ("oecd", "OECD"), ("worldwide", "Worldwide"), ("global", "Worldwide"),
+          ("by continent", "Worldwide"), ("by country", "Worldwide"), ("selected countries", "Worldwide"), ("countries with", "Worldwide")]  # generic last
 def region_of(title):
     low = " " + title.lower() + " "
     best = None
@@ -262,14 +280,37 @@ def region_of(title):
             best = (m.start(), _ALIAS.get(c, c), r or _c2r.get(_ALIAS.get(c, c), ""))
     if best:
         return best[2], best[1]
+    for kw, c in _DEMONYM:   # 'Philippine pesos', 'PhilHealth', 'Americans' name a country without its plain name
+        if c and kw in low: return _c2r.get(c, ""), c
     for kw, r in _REGKW:
         if re.search(r"(?<![a-z])" + re.escape(kw) + r"(?![a-z])", low):
             return r, ""
     return "Unspecified", ""
 import csv as _csv
+def series_key(t):
+    """Same statistic in another edition: title without its years ('... from 2016 to 2025' and '... in 2024' match)."""
+    k = re.sub(r"\b(fy\s?)?(19|20)\d\d(/\d\d)?\b", "Y", t.lower())
+    k = re.sub(r"\b(from|between)\s+Y\s+(to|and|-)\s+Y\b|\bY\s*(-|–|to)\s*Y\b", "Y", k)
+    return re.sub(r"[^a-z]+", " ", k.replace("Y", " ")).strip()[:160]
+def span_of(t):
+    ys = [int(y) for y in re.findall(r"\b((?:19|20)\d\d)\b", t)]
+    return [min(ys), max(ys)] if ys else None
+# Portal IDs: the ledger (already-have.py add) keeps them; fill in rows the sitemap catalogue had no ID for
+_ids = {}
+try:
+    with open(os.path.join(HERE, "data", "ledger.jsonl"), errors="replace") as _lf:
+        for _l in _lf:
+            try: _x = json.loads(_l)
+            except Exception: continue
+            if _x.get("id") and _x.get("title"): _ids[re.sub(r"[^a-z0-9]+", " ", _x["title"].lower()).strip()] = str(_x["id"])
+except OSError: pass
 for r in data:
-    r["ind"], r["topicname"] = _f2ind.get(r["topic"], ("Other", r["topic"]))
+    r["ind"], r["topicname"] = ind_of(r["topic"])
     r["reg"], r["ctry"] = region_of(r["t"])
+    r["sk"], r["sp"] = series_key(r["t"]), span_of(r["t"])
+    if not r.get("u"):
+        _i = _ids.get(re.sub(r"[^a-z0-9]+", " ", r["t"].lower()).strip())
+        if _i: r["u"] = _i
 _rows = [["region", "country", "industry", "topic", "folder", "year", "title", "pdf", "xlsx", "statistic_id", "added"]]
 for r in data:
     _rows.append([r["reg"], r["ctry"], r["ind"], r["topicname"], r["topic"], r["y"], r["t"], r["pdf"], r["xlsx"], (r["u"] or "").split("/")[0], datetime.fromtimestamp(r["added"]).strftime("%Y-%m-%d") if r.get("added") else ""])
@@ -279,6 +320,17 @@ with open(os.path.join(HERE, "data", "portal-catalog.csv"), "w", newline="", enc
 if os.path.isdir(NAS_SHARE + "/research-archive/Portal"):
     shutil.copy(os.path.join(HERE, "data", "portal-catalog.csv"), NAS_SHARE + "/research-archive/Portal/_catalog.csv")
 
+# Library map (libmap.py): coverage, gaps, related topics, series; also saved for the AI doctor's daily topic check
+import importlib.util as _ilu
+_sp = _ilu.spec_from_file_location("libmap", os.path.join(HERE, "libmap.py")); _lm = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_lm)
+LMAP = _lm.build(data)
+_lmj = json.dumps(LMAP, ensure_ascii=False)
+with open(os.path.join(HERE, "data", "libmap.json"), "w", encoding="utf-8") as _fh: _fh.write(_lmj)
+try:
+    if os.path.isdir(NAS_SHARE + "/research-archive/_hub"):
+        with open(NAS_SHARE + "/research-archive/_hub/libmap.json", "w", encoding="utf-8") as _fh: _fh.write(_lmj)
+except OSError: pass
+
 # data block
 new_d = "const D=" + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n"
 _regc = {k: list(v["countries"]) for k, v in SITE["regions"].items()}
@@ -286,10 +338,16 @@ _regc["APAC"] = SITE["regions"]["Asia"]["countries"] + SITE["regions"]["Australi
 new_d += "const REGC=" + json.dumps(_regc, ensure_ascii=False) + ";\n"
 new_d += "const IND=" + json.dumps(INDUSTRIES) + ",REGS=" + json.dumps(list(SITE["regions"].keys())) + ";\n"
 new_d += ("const PL=%s,SMB=%s;\n" % (json.dumps(PAPERLESS), json.dumps(SMB_BASE)))
+new_d += "const LM=" + _lmj.replace("</", "<\\/") + ";\n"
 h = re.sub(r"const D=\[.*?\];\n(?=const TAGS)", lambda _: new_d, h, flags=re.S)
 # adapt code that read D as arrays
 h = h.replace("D.forEach(r=>{const k=r[1].split(' ')[0]", "D.forEach(r=>{const k=r.tags.split(' ')[0]")
 h = h.replace("D.forEach(r=>y[r[2]]=(y[r[2]]||0)+1)", "D.forEach(r=>y[r.y]=(y[r.y]||0)+1)")
+# Library map: the template's fixed sample drawing is replaced by a full-width, data-driven card (libmap-view.js)
+h = re.sub(r'<div class="card"><h2>// Library map</h2><svg id="net".*?</svg></div>\s*</div>', '</div>\n<div class="card lm" id="lm"></div>', h, count=1, flags=re.S)
+h = h.replace('<div class="row">\n<div class="card"><h2>// Topics</h2>', '<div class="row r2">\n<div class="card"><h2>// Topics</h2>', 1)
+h = re.sub(r"// network\n\(function\(\)\{.*?\}\)\(\);\n", "", h, count=1, flags=re.S)
+h = h.replace("</style>", ".row.r2{grid-template-columns:1fr 1fr}@media(max-width:760px){.row.r2{grid-template-columns:1fr}}" + open(os.path.join(HERE, "libmap-view.css"), encoding="utf-8").read() + "</style>", 1)
 LIB_JS = open(os.path.join(HERE, "library-view.js"), encoding="utf-8").read().replace("__CAP__", str(CAP))
 h = re.sub(r"function f\(\)\{.*?(?=\nf\(\);)", lambda _: LIB_JS, h, flags=re.S)
 h = re.sub(r'<div class="chips" id="chips"></div>\s*<table>.*?</table>', '<div id="lib"></div>', h, flags=re.S)
@@ -315,6 +373,7 @@ if OD_JS:
 
 h = h.replace("</style>", open(os.path.join(HERE, "pause-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "pause-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "libmap-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 h = h.replace("</style>", open(os.path.join(HERE, "doctor-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "doctor-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 h = h.replace("</style>", open(os.path.join(HERE, "host-view.css"), encoding="utf-8").read() + "</style>", 1)

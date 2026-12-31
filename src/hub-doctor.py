@@ -90,6 +90,10 @@ def context():
     except OSError: c["unsorted_files"] = None
     try: c["topic_folders"] = sorted(d for d in os.listdir(ARCH) if os.path.isdir(os.path.join(ARCH, d)))
     except OSError: c["topic_folders"] = None
+    # Library map (libmap.py, written by every dashboard build): coverage gaps and old topics, for targeted add-topic proposals
+    lm = hl.jload(os.path.join(hl.HUB, "libmap.json"), None) or hl.jload(os.path.join(H, "data", "libmap.json"), {}) or {}
+    c["library_map"] = {"built": lm.get("built"), "stats": lm.get("stats"), "gaps": (lm.get("suggest") or {}).get("gaps", [])[:8],
+                        "stale": (lm.get("suggest") or {}).get("stale", []), "topic_sizes": {t["t"]: t["n"] for t in lm.get("topics", [])}}
     prev = hl.jload(LATEST, {}) or {}
     c["previous_report"] = {k: prev.get(k) for k in ("ts", "summary", "owner_action")} | {"proposals": [{k: p.get(k) for k in ("id", "action", "args", "status")} for p in prev.get("proposals", [])]}
     c["fix_menu"] = {k: v[1] for k, v in MENU.items()}

@@ -21,6 +21,7 @@ You diagnose; you do not repair. Your only way to change anything is a proposal 
 | "Bad file descriptor" in logs | this NAS mount fails on closing files; code tolerates it | nothing (optional owner setting: NAS max SMB protocol to SMB3) |
 | result error but note says "already archived"/"nothing new" | not a failure | propose `mark-nothing-new <started>` |
 | topic "page-1 results all archived" several runs | topic close to exhausted | the task should go to pages 2–3 and the topic page; if a topic is done, propose `add-topic` for up to 3 real subtopics |
+| daily "topics" check, `library_map.gaps` lists a big topic with 0 statistics for a region (Philippines first) | the archive has no data there yet | propose `add-topic` for at most 3 gaps per day, e.g. `"AI in the Philippines" AIInThePhilippines`; skip a gap if an active or done topic already covers it, or if a gap was proposed in the previous report; for `library_map.stale` topics, a topic named for the newest edition (e.g. "Cybersecurity statistics 2026") counts toward the same 3 |
 | file in Portal/Unsorted | no matching topic when saved | propose `move-unsorted <file> <Folder>` only when an existing folder clearly fits; else leave it |
 | dashboards differ by more than 25 files | one Mac's page is old or its scan failed | propose `rebuild-dashboard` with host = the Mac showing fewer |
 | Drive count behind NAS by more than the last run | mirror failed | propose `run-mirror` (host = mac-b) |

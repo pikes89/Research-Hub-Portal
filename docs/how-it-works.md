@@ -53,6 +53,14 @@ Failure counting: runs that found nothing new are not failures (`nothing_new()` 
 
 `hub-server.py` serves `dashboard.html` and JSON endpoints on `127.0.0.1:8787`. `build-dashboard.py` builds the page from the archive cache. Optional: expose it on a private tailnet with `tailscale serve`.
 
+### Library map (`libmap.py`, `libmap-view.js`)
+Each dashboard build also writes `data/libmap.json` (and `_hub/libmap.json` on the NAS) and draws a full-width Library map card:
+- **Coverage:** treemap of Industry > Topic, box size = number of statistics, colour = share from the last 3 years.
+- **Gaps:** Topic × Region grid; empty cells are gaps, and the biggest ones are listed as topics worth adding.
+- **Related:** topics joined when their titles share distinctive words (TF-IDF weighted) and countries.
+- Clicking a box or cell lists those statistics in the Library; repeated editions of one statistic show "· N editions".
+Folders not in `taxonomy.json` inherit a topic from the longest known folder or topic name they start with. `taxonomy.json` is shared on the NAS (each Mac merges its copy once). The build refuses to run when the NAS archive can't be listed, so an outage never produces an empty page. The AI doctor reads the gaps in its daily topic check and may propose up to 3 `add-topic` fixes for approval.
+
 ## 6. Pause, Stop now and Resume (`hub-pause.py`)
 
 - The dashboard server writes `data/pause.local.json` (one entry per Mac) and starts the bot. `sync()` merges it with `_hub/pause.json`; the newest change to each Mac's entry wins.
