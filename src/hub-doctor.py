@@ -170,6 +170,7 @@ def apply(pid):
     if not p: return "no such proposal"
     if p.get("status") != "approved": return "not approved (status: %s)" % p.get("status")
     if p.get("host") and p["host"] != ME: return "for %s, not this Mac" % p["host"]
+    p["status"] = "running on %s" % ME; jw(LATEST, lt)   # claim it first, so a second bot run never repeats it
     ok, info = _do(p["action"], p["args"])
     lt = hl.jload(LATEST) or lt   # re-read: another Mac may have changed it meanwhile
     for x in lt.get("proposals", []):
@@ -178,8 +179,19 @@ def apply(pid):
     say("action" if ok else "alert", "Approved fix %s %s: %s (%s)" % (p["action"], " ".join(p["args"]), "done" if ok else "FAILED", str(info)[:120]))
     return "done" if ok else "failed: %s" % info
 
+def _one_at_a_time():
+    """Only one bot process per Mac may apply fixes (the Approve button starts the bot while its 2-min run may be going)."""
+    import fcntl
+    f = open(os.path.join(D, "doctor-apply.lock"), "w")
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
+    except OSError: f.close(); return None
 def approve_pending():
     """Called by hub-bot: approvals the owner pressed on THIS Mac's dashboard (data/doctor-approve.json, written by the server)."""
+    lk = _one_at_a_time()
+    if not lk: return []
+    try: return _approve_pending()
+    finally: lk.close()
+def _approve_pending():
     p = os.path.join(D, "doctor-approve.json"); ids = hl.jload(p)
     if not ids or not os.path.isdir(hl.HUB): return []
     try: os.remove(p)
@@ -194,6 +206,11 @@ def approve_pending():
 
 def apply_for_me():
     """Approved fixes meant for this Mac (approved on the other Mac's dashboard)."""
+    lk = _one_at_a_time()
+    if not lk: return []
+    try: return _apply_for_me()
+    finally: lk.close()
+def _apply_for_me():
     lt = hl.jload(LATEST) or {}
     return [apply(x["id"]) for x in lt.get("proposals", []) if x.get("status") == "approved" and x.get("host") == ME]
 
