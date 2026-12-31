@@ -315,6 +315,8 @@ if OD_JS:
 
 h = h.replace("</style>", open(os.path.join(HERE, "pause-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "pause-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+h = h.replace("</style>", open(os.path.join(HERE, "doctor-view.css"), encoding="utf-8").read() + "</style>", 1)
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "doctor-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 h = h.replace("</style>", open(os.path.join(HERE, "host-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</head>", "<script>try{var _h=localStorage.getItem('rh_host');if(_h)document.documentElement.dataset.host=_h}catch(e){}</script></head>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "host-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)

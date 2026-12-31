@@ -130,6 +130,11 @@ def selftest(st):
     hl.put(sc, json.dumps(rep))
     old = load(os.path.join(hl.HUB, "selftest.json"), {}); old[ME] = {k: entry[k] for k in ("day", "ts", "ok", "problems", "fixed")}; old[ME]["slot"] = slot
     hl.put(os.path.join(hl.HUB, "selftest.json"), json.dumps(old))
+    if bad:
+        try:
+            sd = importlib.util.spec_from_file_location("hub_doctor", os.path.join(H, "hub-doctor.py")); dr = importlib.util.module_from_spec(sd); sd.loader.exec_module(dr)
+            dr.request("sync-check", "%s %s sync check: %s" % (ME, slot, "; ".join(bad)))
+        except Exception: pass
     say("ok" if not bad else "alert", "%s sync check %s: %s%s" % ("Morning (before first download)" if slot == "am" else "Evening (after last download)", day, "OK" if not bad else "; ".join(bad), (" (fixed: " + ", ".join(fixed) + ")") if fixed else ""))
     return "%s sync check %s" % (slot, "ok" if not bad else "problems")
 def sync_views(st):
@@ -147,6 +152,9 @@ def sync_views(st):
     if time.time() - st.get("sync_ts", 0) > 300:
         st["sync_ts"] = time.time()
         bg_sync()
+    # AI doctor's latest report -> local cache for the dashboard server (which cannot read the NAS)
+    dl = hl.rtext(os.path.join(hl.HUB, "doctor", "latest.json"))
+    if dl is not None and dl != rd(os.path.join(D, "doctor.cache.json")): hl.put(os.path.join(D, "doctor.cache.json"), dl)
     # AI handoff files (rules + running log) mirrored to the NAS so every computer can read them; only the Mac that has them writes
     for nm in ("AGENTS.md", "MEMORY.md"):
         src, dst = os.path.join(H, nm), os.path.join(hl.HUB, "ai", nm)

@@ -31,6 +31,15 @@ def pause_state():
                  running=hp.running() if me else bool(b.get("running")), heard=b.get("ts", 0))
         e["safe"] = e["paused"] and e["confirmed"] and not e["running"]; out.append(e)
     return out
+def doctor_state():
+    """Latest AI doctor report (copied from the NAS by hub-auto) plus the ids approved here but not yet run."""
+    try: d = json.load(open(os.path.join(DATA, "doctor.cache.json")))
+    except Exception: d = {}
+    try: queued = json.load(open(os.path.join(DATA, "doctor-approve.json")))
+    except Exception: queued = []
+    for p in d.get("proposals", []):
+        if p.get("id") in queued and p.get("status") == "waiting for approval": p["status"] = "approved, starting…"
+    return d
 def kick_bot():
     """Run the bot now so the change reaches the NAS without waiting for its next turn (no-op if it is already running)."""
     try: subprocess.Popen(["launchctl", "kickstart", "gui/%d/com.researchhub.bot" % os.getuid()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -102,6 +111,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"schedule": s, "slots": slots(s["interval_hours"]), "runs": recent, "summary": summary(allr),
                                     "runNowPending": os.path.exists(os.path.join(DATA, "run-now")), "pause": pause_state()})
         if path == "/api/pause": return self._send(200, {"macs": pause_state()})
+        if path == "/api/doctor": return self._send(200, doctor_state())
         if path == "/api/bots":
             try: return self._send(200, open(os.path.join(DATA, "bots.cache.json"), "rb").read())
             except Exception: return self._send(200, {"messages": [], "note": "bot has not run yet"})
@@ -128,6 +138,16 @@ class H(BaseHTTPRequestHandler):
             try: hp.apply(body.get("action"), body.get("target", "both"), body.get("duration", "manual"), known_hosts())
             except (ValueError, TypeError) as e: return self._send(400, {"error": str(e)})
             kick_bot(); return self._send(200, {"macs": pause_state()})
+        if self.path == "/api/doctor/approve":
+            pid = body.get("id"); d = doctor_state()
+            if not isinstance(pid, str) or not any(p.get("id") == pid and p.get("status") == "waiting for approval" for p in d.get("proposals", [])):
+                return self._send(400, {"error": "that fix is no longer waiting for approval"})
+            fp = os.path.join(DATA, "doctor-approve.json")
+            try: ids = json.load(open(fp))
+            except Exception: ids = []
+            if pid not in ids: ids.append(pid)
+            json.dump(ids, open(fp, "w")); kick_bot()
+            return self._send(200, {"approved": pid, "note": "The bot runs it within 2 minutes."})
         if self.path == "/api/runnow":
             open(os.path.join(DATA, "run-now"), "w").close(); return self._send(200, {"runNowPending": True})
         self._send(404, {"error": "not found"})

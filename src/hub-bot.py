@@ -15,6 +15,15 @@ BOTS = os.path.join(hl.HUB, "bots"); MSG = os.path.join(BOTS, "messages.jsonl")
 STATE = os.path.join(D, "bot-state.json"); CACHE = os.path.join(D, "bots.cache.json")
 ME = hl.me(); NAS_VOL = "YOUR_NAS_SHARE"
 import re as _re
+def _doctor():
+    """hub-doctor.py (AI doctor queue + owner-approved fixes); None if missing, so the bot never depends on it."""
+    try:
+        s = importlib.util.spec_from_file_location("hub_doctor", os.path.join(H, "hub-doctor.py")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+    except Exception as e: sys.stderr.write("doctor: %s\n" % e); return None
+def battery():
+    """{'pct': 0-100, 'ac': True if on the charger}, or None on a Mac without a battery."""
+    t = sh(["pmset", "-g", "batt"]); m = _re.search(r"(\d+)%", t)
+    return {"pct": int(m.group(1)), "ac": "AC Power" in t} if m else None
 def nothing_new(x):
     n = (x.get("note") or "").lower()
     if x.get("files", 0): return False
@@ -62,6 +71,8 @@ def issues(hb):
     if not hb.get("claude"): out.append("Claude app not running")
     if not hb.get("chrome"): out.append("Chrome not running")
     if not hb.get("downloads"): out.append("download folder unreadable (macOS permission?)")
+    b = hb.get("battery") or {}
+    if hb.get("window") and b and not b.get("ac") and b.get("pct", 100) < 40: out.append("on battery at %d%%: plug in the charger (it sleeps on battery and misses runs)" % b["pct"])
     if hb.get("errors_in_row", 0) >= 2: out.append("last %d runs failed: %s" % (hb["errors_in_row"], hb.get("last_note", "")[:90]))
     return out
 BROWSER_ERR = ("not connected", "probe file did not arrive", "not verifiable", "no browser")
@@ -134,7 +145,7 @@ def run():
     hb = {"host": ME, "ts": int(time.time()), "nas": nas, "claude": running("Claude"), "chrome": running("Google Chrome"),
           "downloads": readable(dl_dir()), "errors_in_row": eir,
           "last_run": mine[-1] if mine else None, "last_note": (mine[-1].get("note") if mine else "") or "",
-          "mode": r.get("mode"), "role": "primary" if ME == r.get("primary") else "alternate", "window": win, "pause": pz}
+          "mode": r.get("mode"), "role": "primary" if ME == r.get("primary") else "alternate", "window": win, "pause": pz, "battery": battery()}
     lk = hl.info() if nas else None
     hb["running"] = hp.running() or bool(lk and lk.get("host") == ME and not hl.expired(lk, r))
     if win and nas and not pz["paused"]:
@@ -153,7 +164,10 @@ def run():
         say(peer, "info", ptxt or "I'm resumed. Downloads follow the schedule again."); st["my_pause"] = ptxt
     key = _re.sub(r"\d+", "#", "; ".join(hb["issues"]))   # same problem with a higher run count is not news: announce changes only
     if win and nas and key != st.get("my_issues", ""):  # only announce/record when the NAS is writable, so a blocked background run cannot flip the state silently
-        if key: say(peer, "alert", "My problems: " + key)
+        if key:
+            say(peer, "alert", "My problems: " + "; ".join(hb["issues"]))
+            dr = _doctor()
+            if dr: dr.request("issue", "%s: %s" % (ME, "; ".join(hb["issues"])))
         elif st.get("my_issues"): say(peer, "ok", "I'm healthy again.")
         st["my_issues"] = key
     # 4. watch the peer
@@ -172,6 +186,9 @@ def run():
                    "paused": "Understood, you're %s. %s" % (hp.text(hp.entry(peer)), "I'm paused too." if pz["paused"] else "I cover the schedule if I can."),
                    "healthy": "You're back and healthy. I'll step back."}[pstat]
             say(peer, {"healthy": "ok", "paused": "info"}.get(pstat, "alert"), txt)
+            if pstat == "offline":
+                dr = _doctor()
+                if dr: dr.request("peer-offline", "%s silent during working hours (last heartbeat %d min ago)" % (peer, age // 60))
         st["peer_stat"] = pstat
         lr = p.get("last_run")
         if lr and lr.get("started") != st.get("peer_last_run"):
@@ -179,6 +196,12 @@ def run():
                 say(peer, "info", "Saw your run: %s, %s files%s" % (lr.get("result"), lr.get("files"), (" (" + lr["note"][:80] + ")") if lr.get("note") else ""))
             st["peer_last_run"] = lr.get("started")
     hl.put(STATE, json.dumps(st))
+    # owner-approved doctor fixes (Approve button on either dashboard)
+    if nas:
+        dr = _doctor()
+        try:
+            if dr: dr.approve_pending(); dr.apply_for_me()
+        except Exception as e: sys.stderr.write("doctor fixes: %s\n" % e)
     # 5. dashboard cache
     msgs = []
     msgs = hl.jlines(MSG)[-60:]
