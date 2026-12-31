@@ -54,6 +54,9 @@ def runs(n=60):
             try: out.append(json.loads(l))
             except Exception: pass
     except Exception: pass
+    seen = {}   # one record per run (host + start time); a run reported twice keeps its last record
+    for r in out: seen[(r.get("host"), r.get("started"))] = r
+    out = list(seen.values())
     return out[-n:][::-1], out
 
 def summary(all_runs):

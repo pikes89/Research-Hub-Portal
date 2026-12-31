@@ -53,8 +53,9 @@ def put(p, text):
             if i == 0: time.sleep(1)
     return False
 def append(p, line):
-    """Append one line in a single write; 2 tries."""
+    """Append one line in a single write; 2 tries. A retry first checks the line did not land anyway (SMB can fail on close after writing)."""
     for i in range(2):
+        if i and line.rstrip("\n") in (rtext(p) or "")[-20000:]: return True
         try:
             with open(p, "a") as f: f.write(line.rstrip("\n") + "\n")
             return True
