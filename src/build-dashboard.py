@@ -23,11 +23,12 @@ def walk_all(top):
         time.sleep(3)
     sys.exit("NAS listing incomplete (%d folder errors, e.g. %s): dashboard not rebuilt" % (len(errs), str(errs[0])[:80]))
 NAS_ARCHIVE = NAS_SHARE + "/research-archive/Portal"
-PAPERLESS = "http://192.168.1.50:8010"
-SMB_BASE = "smb://192.168.1.50/YOUR_NAS_SHARE/research-archive/Portal/"
+NAS_LAN = "192.168.1.50"   # home address since 2027-01-01 (the old one now belongs to another device)
+PAPERLESS = "http://%s:8010" % NAS_LAN
+SMB_BASE = "smb://%s/YOUR_NAS_SHARE/research-archive/Portal/" % NAS_LAN
 try:  # away from the home network, use the NAS's Tailscale address (your-nas)
     import socket
-    socket.create_connection(("192.168.1.50", 8010), timeout=2).close()
+    socket.create_connection((NAS_LAN, 8010), timeout=2).close()
 except Exception:
     PAPERLESS = "http://100.64.0.10:8010"
     SMB_BASE = "smb://100.64.0.10/YOUR_NAS_SHARE/research-archive/Portal/"

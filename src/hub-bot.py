@@ -41,7 +41,7 @@ def running(name):
     return any(l.strip().endswith(exe) for l in sh(["ps", "-axo", "comm="]).splitlines())
 def readable(path, t=8):
     ok = []
-    th = threading.Thread(target=lambda: (lambda: (os.listdir(path), ok.append(1)))() if os.path.isdir(path) else None); th.daemon = True; th.start(); th.join(t)
+    th = threading.Thread(target=lambda: (os.listdir(path), ok.append(1))); th.daemon = True; th.start(); th.join(t)
     return bool(ok)
 def in_window():
     n = hl.ph_now(); m = n.hour * 60 + n.minute
@@ -57,9 +57,13 @@ def say(to, kind, text):
 def my_runs(n=40):
     return hl.jlines(os.path.join(hl.HUB, "runs.jsonl"))
 def mount():
+    # NAS at home (LAN address since 2027-01-01; old address now belongs to another device) or over Tailscale. Test the SMB port,
+    # not ping: a ping from another device at an old address would send our sign-in to it.
     for host in ("192.168.1.50", "100.64.0.10"):
-        if subprocess.run(["ping", "-c1", "-W2", host], capture_output=True).returncode: continue
-        sh(["osascript", "-e", 'mount volume "smb://NAS_USER@%s/%s"' % (host, NAS_VOL)], 40)
+        if subprocess.run(["nc", "-z", "-G", "3", host, "445"], capture_output=True).returncode: continue
+        # only addresses with a saved sign-in: otherwise macOS shows a password box nobody answers
+        if subprocess.run(["security", "find-internet-password", "-s", host], capture_output=True).returncode: continue
+        sh(["osascript", "-e", 'mount volume "smb://YOURUSER@%s/%s"' % (host, NAS_VOL)], 40)
         for _ in range(6):
             if os.path.isdir(hl.HUB): return True
             time.sleep(4)
