@@ -383,9 +383,17 @@ h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "host-view.js"), e
 # recommended topics card (suggest-view.js): ready-made topics from the Library map, one Approve click each
 h = h.replace("</style>", open(os.path.join(HERE, "suggest-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "suggest-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+# palettes (theme-view.js + theme-src.css): Original / Apex Cobalt / Apex Cobalt Night, chosen per device; injected after the shell so it wins
+_th = open(os.path.join(HERE, "theme-src.css"), encoding="utf-8").read()
+_th = re.sub(r"(?m)(^|[\s,{}])A(?=[\s{])", lambda m: m.group(1) + ':root[data-theme="apex"]', _th)
+_th = re.sub(r"(?m)(^|[\s,{}])N(?=[\s{])", lambda m: m.group(1) + ':root[data-theme="apex-night"]', _th)
+_th = re.sub(r"(?m)(^|[\s,{}])X(?=[\s{])", lambda m: m.group(1) + ':root[data-theme^="apex"]', _th)
+h = h.replace("</head>", "<script>try{var _t=localStorage.getItem('rh_theme');if(_t)document.documentElement.dataset.theme=_t}catch(e){}</script></head>", 1)
 # layout shell (shell-view.js): four sections + working sidebar menu; moves the cards built above, removes nothing. Keep it last.
 h = h.replace("</style>", open(os.path.join(HERE, "shell-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "shell-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+h = h.replace("</body>", "<style>" + _th + "</style></body>", 1)   # a late <style> so palette rules follow every other style
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "theme-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 open(OUT, "w", encoding="utf-8").write(h)
 if os.path.isdir(NAS_SHARE + "/research-archive"):
     shutil.copy(OUT, NAS_SHARE + "/research-archive/dashboard.html")

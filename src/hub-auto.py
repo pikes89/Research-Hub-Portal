@@ -201,7 +201,7 @@ def refresh_dashboard(st):
     except Exception: pass
     n = snapshot()["archive_files"]
     if n < 0: return
-    key = "%d|%s" % (n, "|".join(sig(p) for p in [os.path.join(H, f) for f in ("build-dashboard.py", "libmap.py", "libmap-view.js", "library-view.js", "taxonomy.json")]
+    key = "%d|%s" % (n, "|".join(sig(p) for p in [os.path.join(H, f) for f in ("build-dashboard.py", "libmap.py", "taxonomy.json")] + sorted(glob.glob(os.path.join(H, "*-view.*")) + glob.glob(os.path.join(H, "theme-src.css")))
                                          + [os.path.join(hl.HUB, "duplicates.json")]))   # a change to any page part rebuilds it
     if key == st.get("dash_files") and time.time() - st.get("dash_ts", 0) < 6 * 3600: return
     st["dash_ts"] = time.time()

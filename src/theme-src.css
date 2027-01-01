@@ -1,0 +1,87 @@
+/* Palettes (theme-view.js): Original = no data-theme (each Mac's own look, untouched).
+   A = Apex Cobalt (light), N = Apex Cobalt Night, X = both. Expanded to :root[data-theme=…] by build-dashboard.py. */
+A{--bg:#E4E4E8;--panel:#F7F6F8;--panel2:#EDECF0;--ink:#16181D;--mut:#4E5058;--line:#D2D1D8;
+  --teal:#002F6C;--violet:#00A86B;--sage:#006B44;--sand:#8A5D00;--rose:#C62828;--glow:#2F6BFF;--brand2:#00A86B;
+  --lm-mode:industry;--lm-c1:#1D4E9E;--lm-c2:#00945E;--lm-c3:#D39A00;--lm-c4:#0F8FA8;--lm-other:#8A8A8F;
+  --lm-lo:#DCE5F5;--lm-hi:#002F6C;--lm-ink-dark:#16181D;--lm-ink-light:#FFFFFF;--lm-ring:#F7F6F8;--lm-link:#1D4E9E;--lm-label:#16181D;
+  --side:#002F6C;--side2:#00214D;--on-side:#FFFFFF;--on-side-mut:rgba(255,255,255,.72);--pick:#FFBF00;--on-pick:#1A1200;
+  --hov:rgba(0,47,108,.07);--soft:rgba(0,0,0,.035);--track:rgba(0,0,0,.08);--ok-bg:rgba(0,168,107,.10);--bad-bg:rgba(198,40,40,.11);--warn-bg:rgba(255,191,0,.24);color-scheme:light}
+N{--bg:#0A1020;--panel:#111A2E;--panel2:#17233D;--ink:#EEF2F8;--mut:#A9B6CC;--line:#26355A;
+  --teal:#7FA7FF;--violet:#2FD39A;--sage:#35D39A;--sand:#FFBF00;--rose:#FF6B6B;--glow:#5B8CFF;--brand2:#2FD39A;
+  --lm-mode:industry;--lm-c1:#5B8CFF;--lm-c2:#22B883;--lm-c3:#C99400;--lm-c4:#2AAFC8;--lm-other:#6B7588;
+  --lm-lo:#17233D;--lm-hi:#7FA7FF;--lm-ink-dark:#0A1020;--lm-ink-light:#EEF2F8;--lm-ring:#111A2E;--lm-link:#7FA7FF;--lm-label:#EEF2F8;
+  --side:#001B40;--side2:#00132E;--on-side:#FFFFFF;--on-side-mut:rgba(255,255,255,.7);--pick:#FFBF00;--on-pick:#1A1200;
+  --hov:rgba(127,167,255,.09);--soft:rgba(255,255,255,.035);--track:rgba(255,255,255,.1);--ok-bg:rgba(53,211,154,.16);--bad-bg:rgba(255,107,107,.16);--warn-bg:rgba(255,191,0,.16);color-scheme:dark}
+/* type: Manrope headlines, Inter body (if installed; else the Apple system font); numbers keep even widths */
+X body{font-family:Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+X h1,X h2,X h3,X .sxt,X .brandt{font-family:Manrope,-apple-system,"SF Pro Display",system-ui,sans-serif}
+X h2,X h3{letter-spacing:.02em}
+X td,X pre,X code,X input,X .lmn{font-variant-numeric:tabular-nums}
+/* page background */
+X body:before{background-image:radial-gradient(circle,color-mix(in srgb,var(--mut) 22%,transparent) 1px,transparent 1.2px)!important;background-size:18px 18px!important}
+X body{background:var(--bg)}
+/* cobalt sidebar + header (brand colour) */
+X aside{background:linear-gradient(180deg,var(--side),var(--side2))!important;border-right:0;color:var(--on-side)}
+X aside *{color:var(--on-side-mut)}
+X aside a:hover{background:rgba(255,255,255,.08);color:var(--on-side)}
+X aside a.on,X aside .sxnav a.on{color:var(--on-side)!important;border-left-color:var(--pick)!important;background:linear-gradient(90deg,rgba(255,255,255,.14),transparent)!important}
+X aside b,X aside strong,X aside .sxnav a.on *{color:var(--on-side)}
+X aside .nb{background:var(--pick)!important;color:var(--on-pick)!important}
+X .sxtop{background:color-mix(in srgb,var(--side) 94%,transparent)!important;border-bottom:0!important;box-shadow:0 6px 18px rgba(0,20,50,.18)}
+X .sxtop .btn{color:#fff;border-color:rgba(255,255,255,.55);background:transparent}
+X .sxtop .btn:hover{background:rgba(255,255,255,.12)}
+X .sxtop .btn.p{background:var(--pick);border-color:var(--pick);color:var(--on-pick)}
+X .sxtop input{background:#fff;color:#16181D;border-color:transparent}
+X .sxtop input::placeholder{color:#5c6270}
+X .mnav a{color:#fff;border-color:rgba(255,255,255,.4)}X .mnav a.on,X .mnav a[aria-current]{background:var(--pick);color:var(--on-pick);border-color:var(--pick)}
+/* surfaces */
+X .card,X .glass,X #hostbar .hc{border-radius:14px}
+A .glass{background:linear-gradient(160deg,#FFFFFF,#F1F0F4)!important;border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,30,80,.06);-webkit-backdrop-filter:none;backdrop-filter:none}
+N .glass{background:linear-gradient(160deg,#16213A,#111A2E)!important;border:1px solid var(--line)}
+X .glass:before{display:none}
+A .card{box-shadow:0 1px 2px rgba(0,0,0,.04)}
+X .mo{background:rgba(0,10,30,.5)}X .mo .glass{background:var(--panel)!important}
+X aside a:hover,X .btn:hover,X tr:hover td{background:var(--hov)}
+X .top input:focus,X .req input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--glow) 35%,transparent);border-color:var(--glow)}
+/* buttons: Primary / Secondary / Outlined, as in the Apex Cobalt board */
+X .btn{border-radius:6px}
+A .btn.p{background:#002F6C;border-color:#002F6C;color:#fff}
+N .btn.p{background:#2F6BFF;border-color:#2F6BFF;color:#fff}
+A .chip:hover,A .chip.on{color:#fff;background:#1D4E9E;border-color:#1D4E9E}N .chip:hover,N .chip.on{color:#0A1020;background:#7FA7FF;border-color:#7FA7FF}
+X .seg{border-color:var(--line)}X .seg button{background:var(--soft)}
+A .seg button.on{background:#1D4E9E;color:#fff}N .seg button.on{background:#7FA7FF;color:#0A1020}
+X .chips span{background:color-mix(in srgb,var(--lm-c1) 14%,transparent);color:var(--teal)}
+X .tag{border-color:var(--violet);color:var(--sage)}
+X td{border-bottom-color:var(--line)}X .mo td{border-bottom-color:var(--line)}
+X .bar{background:var(--track)}
+X .tiles div,X #pz .mac,X #dr .you{background:var(--soft);border-color:var(--line)}
+A #dr pre{background:#EEF1F6}N #dr pre{background:#0B1324}
+/* status colours: brighter, always with their word/icon */
+X .bd.success{background:var(--ok-bg);color:var(--sage)}X .bd.error{background:var(--bad-bg);color:var(--rose)}X .bd.partial{background:var(--warn-bg);color:var(--sand)}
+A .sgs{color:#006B44}
+/* charts drawn in script: topic donut, legend, years */
+X #donut path{fill:var(--lm-other)}
+X #donut path[fill="#6fd3d0"],X #leg i[style*="#6fd3d0"]{fill:var(--lm-c1);background:var(--lm-c1)!important}
+X #donut path[fill="#a79af0"],X #leg i[style*="#a79af0"]{fill:var(--lm-c2);background:var(--lm-c2)!important}
+X #donut path[fill="#9fd8a8"],X #leg i[style*="#9fd8a8"]{fill:var(--lm-c3);background:var(--lm-c3)!important}
+X #donut path[fill="#e8c27a"],X #leg i[style*="#e8c27a"]{fill:var(--lm-c4);background:var(--lm-c4)!important}
+X #donut path[fill="#e89ab4"],X #leg i[style*="#e89ab4"]{fill:#C2185B;background:#C2185B!important}
+X #donut path[fill="#8fb8f0"],X #leg i[style*="#8fb8f0"]{fill:#6A4FB3;background:#6A4FB3!important}
+X #donut path{stroke:var(--panel);stroke-width:1.5}
+X #donut text,X #bars text{fill:var(--ink)}X #bars text[fill="#a3b3c9"]{fill:var(--mut)}
+X #bars rect[fill="#6fd3d0"]{fill:var(--lm-c1)}X #bars rect[fill="#2a3a56"]{fill:var(--line)}X #bars line{stroke:var(--line)}
+X .lmramp{background:linear-gradient(90deg,var(--lm-lo),var(--lm-hi))}
+X .lmsw{display:inline-flex;align-items:center;gap:5px;margin-left:6px}X .lmsw i{width:10px;height:10px;border-radius:3px;display:inline-block}
+A .card h2,A .card>h3,A .glass h3,A .card .lmhead h2,A .sgh h2{color:#002F6C}
+/* the palette picker itself (all palettes) */
+.pal{margin:18px 0 0}.pal h4{margin:0 0 8px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:400;color:var(--mut)}X .pal h4{color:var(--on-side-mut)}
+.palb{display:flex;gap:6px;flex-wrap:wrap}
+.palb button{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer;text-align:left}
+.palb button:hover{border-color:var(--teal)}
+.palb button[aria-pressed="true"]{border-color:var(--pick,var(--teal));box-shadow:0 0 0 1px var(--pick,var(--teal)) inset}
+.palb .sw{display:inline-flex}.palb .sw i{width:11px;height:11px;border-radius:50%;margin-right:-3px;border:1.5px solid rgba(0,0,0,.25)}
+aside .pal .palb{flex-direction:column}aside .pal .palb button{width:100%}
+.palm{display:none}.palb .ps{display:none}
+@media(max-width:900px){.palm{display:flex;margin:4px 0 0;flex-basis:100%}.palm button{flex:1;justify-content:center;padding:5px 6px;font-size:11.5px}.palm .pn{display:none}.palm .ps{display:inline}}
+X aside .palb button{border-color:rgba(255,255,255,.3)}X aside .palb button[aria-pressed="true"]{border-color:var(--pick);box-shadow:0 0 0 1px var(--pick) inset}
+X .sxtop .palb button{color:#fff;border-color:rgba(255,255,255,.4)}
