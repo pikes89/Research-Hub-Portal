@@ -57,7 +57,7 @@ def say(to, kind, text):
 def my_runs(n=40):
     return hl.jlines(os.path.join(hl.HUB, "runs.jsonl"))
 def mount():
-    # NAS at home (LAN address since 2027-01-01; old address now belongs to another device) or over Tailscale. Test the SMB port,
+    # NAS at home (LAN address since 2027-01-01; .104 now belongs to another device) or over Tailscale. Test the SMB port,
     # not ping: a ping from another device at an old address would send our sign-in to it.
     for host in ("192.168.1.50", "100.64.0.10"):
         if subprocess.run(["nc", "-z", "-G", "3", host, "445"], capture_output=True).returncode: continue
@@ -204,7 +204,7 @@ def run():
     if nas:
         dr = _doctor()
         try:
-            if dr: dr.approve_pending(); dr.apply_for_me()
+            if dr: dr.approve_pending(); dr.apply_for_me(); dr.approve_topics()
         except Exception as e: sys.stderr.write("doctor fixes: %s\n" % e)
     # 5. dashboard cache
     msgs = []

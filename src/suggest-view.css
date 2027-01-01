@@ -1,0 +1,10 @@
+/* Recommended topics card (suggest-view.js) */
+.sgh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.sgh h2{margin:0}
+.sgi{margin:6px 0 12px;max-width:80ch}
+.sgl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:8px}
+.sgl li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--panel) 70%,transparent)}
+.sgl li.ok{opacity:.72}.sgl li.wait{border-color:var(--sand)}.sgl li.bad{border-color:var(--rose)}
+.sgt{display:flex;flex-direction:column;gap:2px;min-width:0}.sgt b{font-size:13px}
+.sgk{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.sgs{font-size:12px;color:var(--sage);white-space:nowrap}.sgl li.wait .sgs{color:var(--sand)}
+.sgl .btn{flex:none}

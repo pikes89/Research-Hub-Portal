@@ -25,12 +25,30 @@ put('lib',lm,12);
 if(r2){put('lib',r2,12)}
 if(side){var strip=el('div','sxstrip');strip.id='storage';[].slice.call(side.children).forEach(function(c){c.style.marginBottom='0';strip.appendChild(c)});put('lib',strip,12)}
 if(libc){put('lib',libc,12)}
-put('rq',req,12);put('od',od,12);
-var anchor=top?top.nextSibling:main.firstChild;
+put('rq',$('#sg'),12);put('rq',req,12);put('od',od,12);
+// title: Pikes89 Research Library, with a heartbeat glow and a pulse line (static when the system asks for less motion)
+var ttl=el('header','brand','<h1 class="brandt"><span>Pikes89</span> Research Library</h1>'
+  +'<svg class="ecg" viewBox="0 0 240 40" aria-hidden="true" focusable="false"><polyline points="0,22 70,22 82,22 90,8 98,34 106,4 114,30 122,22 240,22"/></svg>'
+  +'<p class="brandd">Portal archive, open data and the bots that keep them current</p>');
+document.title='Pikes89 Research Library';
 SECTIONS.forEach(function(x){main.insertBefore(S[x[0]].parentNode,null)});
+main.insertBefore(ttl,main.firstChild);   // the leftover sweep below skips it, so it stays at the very top
+// hide / show: every section and every major window, remembered on this computer
+var FK='rh_fold',F={};try{F=JSON.parse(localStorage.getItem(FK)||'{}')||{}}catch(e){}
+function save(){try{localStorage.setItem(FK,JSON.stringify(F))}catch(e){}}
+function tog(btn,node,key,label){var set=function(c){node.classList.toggle('collapsed',c);btn.setAttribute('aria-expanded',!c);btn.title=(c?'Show ':'Hide ')+label;
+    btn.setAttribute('aria-label',(c?'Show ':'Hide ')+label);btn.querySelector('span').textContent=c?'Show':'Hide'};
+  set(!!F[key]);btn.onclick=function(){var c=!node.classList.contains('collapsed');F[key]=c;if(!c)delete F[key];save();set(c);if(!c)try{dispatchEvent(new Event('resize'))}catch(e){}}}
+var ICON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hide</span>';
+SECTIONS.forEach(function(x){var s=S[x[0]].parentNode,h=s.querySelector('.sxh'),b=el('button','wtog sxtog',ICON);b.type='button';h.appendChild(b);tog(b,s,'sx-'+x[0],x[1]+' section')});
+[].forEach.call(main.querySelectorAll('#pz,#dr,#lm,#sg,.sxg>.card,.row.r2>.card,.sxstrip>.card'),function(c){
+  var hd=c.querySelector(':scope>h2,:scope>h3,:scope>.lmhead,:scope>.sgh');if(!hd||c.querySelector(':scope>.wtog'))return;hd.classList.add('keep');
+  var name=(hd.querySelector('h2,h3')||hd).textContent.replace(/^\/\/\s*/,'').trim(),key='w-'+(c.id||name.toLowerCase().replace(/[^a-z]+/g,'-'));
+  var b=el('button','wtog',ICON);b.type='button';c.classList.add('foldable');c.appendChild(b);tog(b,c,key,name)});
+
 if(row2&&!row2.children.length)row2.remove();
 // anything left over (future cards) goes to the end of the Library section rather than disappearing
-[].slice.call(main.children).forEach(function(c){if(c.classList.contains('sx')||c===top)return;if(c.tagName==='SCRIPT'||c.tagName==='STYLE')return;put('lib',c,12)});
+[].slice.call(main.children).forEach(function(c){if(c.classList.contains('sx')||c===top||c===ttl)return;if(c.tagName==='SCRIPT'||c.tagName==='STYLE')return;put('lib',c,12)});
 // Topics legend: show the 8 largest, the rest behind a button (all counts stay in the page)
 var leg=$('#leg');if(leg&&leg.children.length>9){var n=leg.children.length;leg.classList.add('fold');
   var b=el('button','btn sm fold-b','Show all '+n+' topics');b.type='button';b.setAttribute('aria-expanded','false');
@@ -52,6 +70,9 @@ if(aside){var links=[].slice.call(aside.querySelectorAll('a'));
     if(/collections|saved searches|ask ai|zotero/.test(lo)){var s=el('span','soon',t.replace(/\s*\(later\)/i,'')+' <i>later</i>');s.setAttribute('aria-disabled','true');lg.appendChild(s);a.remove();return}
     if(/nas|cloud mirror/.test(lo)&&a.getAttribute('href')==='#'){a.href='#storage'}});
   if(lg.children.length){aside.appendChild(later);aside.appendChild(lg)}
+  var rqa=nav.querySelector('[data-sx=rq]');var badge=function(n){var b=rqa.querySelector('.nb');if(!n){if(b)b.remove();return}
+    if(!b){b=el('span','nb');rqa.appendChild(b)}b.textContent=n;b.title=n+' recommended topics waiting for approval'};
+  document.addEventListener('sg-count',function(e){badge(e.detail)});if(window.SG_OPEN)badge(window.SG_OPEN);
   var navs=[].slice.call(document.querySelectorAll('.sxnav a,.mnav a'));
   // highlight: the last section whose top has passed under the header (the last one when the page bottom is reached)
   var mark=function(id){navs.forEach(function(a){var on=a.getAttribute('href')==='#'+id;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')})};

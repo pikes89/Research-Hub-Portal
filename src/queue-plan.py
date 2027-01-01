@@ -51,6 +51,10 @@ for t in q["topics"]:
         t["status"], t["done_reason"] = "done", "cap"
     elif t["status"] == "done" and t.get("done_reason") == "cap" and n < cap:
         t["status"] = "active"; t.pop("done_reason", None)
+# approved topics that waited for a free slot (max 20 active) start in queue order
+for t in q["topics"]:
+    if t["status"] == "waiting" and sum(1 for x in q["topics"] if x["status"] == "active") < 20:
+        t["status"] = "active"
 json.dump(q, open(Q, "w"), indent=2)
 
 def today_count():

@@ -23,9 +23,9 @@ def walk_all(top):
         time.sleep(3)
     sys.exit("NAS listing incomplete (%d folder errors, e.g. %s): dashboard not rebuilt" % (len(errs), str(errs[0])[:80]))
 NAS_ARCHIVE = NAS_SHARE + "/research-archive/Portal"
-NAS_LAN = "192.168.1.50"   # home address since 2027-01-01 (the old one now belongs to another device)
+NAS_LAN = "192.168.1.50"   # home address since 2027-01-01 (was .104, now another device)
 PAPERLESS = "http://%s:8010" % NAS_LAN
-SMB_BASE = "smb://%s/YOUR_NAS_SHARE/research-archive/Portal/" % NAS_LAN
+SMB_BASE = "smb://%s/docker%%20and%%20research-archive/research-archive/Portal/" % NAS_LAN
 try:  # away from the home network, use the NAS's Tailscale address (your-nas)
     import socket
     socket.create_connection((NAS_LAN, 8010), timeout=2).close()
@@ -380,6 +380,9 @@ h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "doctor-view.js"),
 h = h.replace("</style>", open(os.path.join(HERE, "host-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</head>", "<script>try{var _h=localStorage.getItem('rh_host');if(_h)document.documentElement.dataset.host=_h}catch(e){}</script></head>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "host-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+# recommended topics card (suggest-view.js): ready-made topics from the Library map, one Approve click each
+h = h.replace("</style>", open(os.path.join(HERE, "suggest-view.css"), encoding="utf-8").read() + "</style>", 1)
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "suggest-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 # layout shell (shell-view.js): four sections + working sidebar menu; moves the cards built above, removes nothing. Keep it last.
 h = h.replace("</style>", open(os.path.join(HERE, "shell-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "shell-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)

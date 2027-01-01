@@ -152,9 +152,9 @@ def _do(a, args):
         name, folder = args; p = os.path.join(hl.HUB, "topic-queue.json"); tq = hl.jload(p)
         if not tq or not re.fullmatch(r"[A-Za-z0-9]{2,40}", folder): return False, "queue unreadable or bad folder name"
         if any(t.get("name", "").lower() == name.lower() or t.get("folder") == folder for t in tq["topics"]): return False, "already in the queue"
-        if sum(1 for t in tq["topics"] if t.get("status") == "active") >= 20: return False, "20 active topics already"
-        tq["topics"].append({"name": name[:80], "status": "active", "have": 0, "folder": folder, "added_by": "doctor (owner approved)"})
-        return hl.put(p, json.dumps(tq, indent=2)), "added"
+        full = sum(1 for t in tq["topics"] if t.get("status") == "active") >= 20   # full: it waits; queue-plan.py starts it when a topic finishes
+        tq["topics"].append({"name": name[:80], "status": "waiting" if full else "active", "have": 0, "folder": folder, "added_by": "doctor (owner approved)"})
+        return hl.put(p, json.dumps(tq, indent=2)), ("added, waiting for a free slot (20 active)" if full else "added")
     if a == "mark-nothing-new":
         p = os.path.join(hl.HUB, "runs.jsonl"); txt = hl.rtext(p)
         if txt is None: return False, "run log unreadable"
@@ -207,6 +207,33 @@ def _approve_pending():
     for x in lt.get("proposals", []):
         if x.get("id") in ids and x.get("status") == "approved" and (not x.get("host") or x["host"] == ME): out.append(apply(x["id"]))
     return out
+
+def approve_topics():
+    """Called by hub-bot: recommended topics the owner approved on THIS Mac's dashboard (data/topic-approve.json).
+    Only names/folders from the build's own list (data/libmap.json) are ever added; results are shared on the NAS."""
+    lk = _one_at_a_time()
+    if not lk: return []
+    try:
+        p = os.path.join(D, "topic-approve.json"); ids = hl.jload(p)
+        if not ids or not os.path.isdir(hl.HUB): return []
+        ready = {r["id"]: r for r in ((hl.jload(os.path.join(D, "libmap.json"), {}) or {}).get("suggest") or {}).get("ready", [])}
+        sp = os.path.join(hl.HUB, "topic-suggest.json"); st = hl.jload(sp, {}) or {}; out = []
+        for tid in ids:
+            r = ready.get(tid)
+            if not r or (st.get(tid) or {}).get("ok"): continue   # unknown id, or already added once
+            ok, info = _do("add-topic", [r["name"], r["folder"]])
+            if not ok and "download run is active" in info: continue   # keep it for the next bot turn
+            st[tid] = {"ok": ok, "info": info, "ts": int(now()), "by": ME, "name": r["name"]}
+            say("action" if ok else "alert", "Recommended topic %s: %s (%s)" % (r["name"], "added to the download queue" if ok else "NOT added", info))
+            out.append("%s: %s" % (r["name"], info))
+        hl.put(sp, json.dumps(st, indent=1))
+        left = [t for t in ids if t in ready and t not in st]
+        if left: hl.put(p, json.dumps(left))
+        else:
+            try: os.remove(p)
+            except OSError: pass
+        return out
+    finally: lk.close()
 
 def apply_for_me():
     """Approved fixes meant for this Mac (approved on the other Mac's dashboard)."""

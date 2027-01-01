@@ -68,8 +68,22 @@ def build(data, now=None):
             if grid[x["t"]][c] == 0: gaps.append({"topic": x["t"], "region": c, "size": x["n"]})
     gaps.sort(key=lambda g: (-(g["region"] == "Philippines"), -g["size"]))
     stale = [{"topic": x["t"], "fresh": x["fresh"], "newest": x["newest"]} for x in topics if x["n"] >= 15 and x["fresh"] < 0.35 and x["t"] != "Unsorted"]
+    # ready-to-approve topics (dashboard 'Recommended topics' card): fixed names + folders, so the Approve button needs no typing
+    SHORT = {"North America": "NorthAmerica", "Europe": "Europe", "Asia": "Asia", "Philippines": "Philippines",
+             "Central and South America": "LatinAmerica", "Africa": "Africa", "Australia and Oceania": "Oceania"}
+    camel = lambda t: "".join(w[:1].upper() + w[1:] for w in re.findall(r"[A-Za-z0-9]+", t) if w.lower() not in ("and", "the", "in", "of"))
+    ready = []
+    for g in gaps[:8]:
+        where = "the Philippines" if g["region"] == "Philippines" else g["region"]
+        f = (camel(g["topic"]) + SHORT.get(g["region"], camel(g["region"])))[:40]
+        ready.append({"id": f, "name": "%s in %s" % (g["topic"], where), "folder": f, "kind": "gap",
+                      "why": "%d %s statistics, none for %s yet" % (g["size"], g["topic"], g["region"])})
+    for x in stale[:4]:
+        f = (camel(x["topic"]) + str(cy - 1))[:40]   # last full year: on 1 January the new year has almost no data
+        ready.append({"id": f, "name": "%s statistics %d" % (x["topic"], cy - 1), "folder": f, "kind": "refresh",
+                      "why": "only %d%% of %s is from the last 3 years" % (round(x["fresh"] * 100), x["topic"])})
     cells = len(topics) * len(COLS); empty = sum(1 for t in grid for c in COLS if grid[t][c] == 0)
     return {"built": int(now.timestamp()), "cols": COLS, "topics": topics, "grid": grid, "links": links, "series": series,
-            "suggest": {"gaps": gaps[:12], "stale": stale}, "stats": {"rows": len(rows), "cells": cells, "empty": empty,
+            "suggest": {"gaps": gaps[:12], "stale": stale, "ready": ready}, "stats": {"rows": len(rows), "cells": cells, "empty": empty,
             "series": len(series), "in_series": sum(series.values()), "unspecified": sum(1 for r in rows if r["reg"] == "Unspecified"),
             "other": sum(1 for r in rows if r["ind"] == "Other")}}

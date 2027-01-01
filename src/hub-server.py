@@ -31,6 +31,23 @@ def pause_state():
                  running=hp.running() if me else bool(b.get("running")), heard=b.get("ts", 0))
         e["safe"] = e["paused"] and e["confirmed"] and not e["running"]; out.append(e)
     return out
+def topics_state():
+    """Recommended topics (libmap.py 'ready' list) with what happened to each: queued here, added/failed (shared on the NAS,
+    copied by hub-auto to data/topics.cache.json), or already in the download queue under that name or folder."""
+    try: ready = (json.load(open(os.path.join(DATA, "libmap.json"))).get("suggest") or {}).get("ready", [])
+    except Exception: ready = []
+    try: c = json.load(open(os.path.join(DATA, "topics.cache.json")))
+    except Exception: c = {}
+    try: queued = json.load(open(os.path.join(DATA, "topic-approve.json")))
+    except Exception: queued = []
+    done, qn, qf = c.get("done", {}), {n.lower() for n in c.get("queue_names", [])}, set(c.get("queue_folders", []))
+    for r in ready:
+        d = done.get(r["id"]) or {}
+        if d.get("ok"): r["status"] = "waiting for a slot" if "waiting" in d.get("info", "") else "added"
+        elif r["name"].lower() in qn or r["folder"] in qf: r["status"] = "in queue"
+        elif r["id"] in queued: r["status"] = "approved, starting…"
+        elif d: r["status"] = "failed"; r["info"] = d.get("info", "")
+    return {"ready": ready, "active": c.get("active"), "cap": 20}
 def doctor_state():
     """Latest AI doctor report (copied from the NAS by hub-auto) plus the ids approved here but not yet run."""
     try: d = json.load(open(os.path.join(DATA, "doctor.cache.json")))
@@ -115,6 +132,7 @@ class H(BaseHTTPRequestHandler):
                                     "runNowPending": os.path.exists(os.path.join(DATA, "run-now")), "pause": pause_state()})
         if path == "/api/pause": return self._send(200, {"macs": pause_state()})
         if path == "/api/doctor": return self._send(200, doctor_state())
+        if path == "/api/topics": return self._send(200, topics_state())
         if path == "/api/bots":
             try: return self._send(200, open(os.path.join(DATA, "bots.cache.json"), "rb").read())
             except Exception: return self._send(200, {"messages": [], "note": "bot has not run yet"})
@@ -151,6 +169,17 @@ class H(BaseHTTPRequestHandler):
             if pid not in ids: ids.append(pid)
             json.dump(ids, open(fp, "w")); kick_bot()
             return self._send(200, {"approved": pid, "note": "The bot runs it within 2 minutes."})
+        if self.path == "/api/topic/approve":
+            tid = body.get("id"); st = topics_state()
+            item = next((r for r in st["ready"] if r["id"] == tid), None) if isinstance(tid, str) else None
+            if not item: return self._send(400, {"error": "that topic is not on the recommended list"})
+            if item.get("status") not in (None, "failed"): return self._send(400, {"error": "already " + item["status"]})
+            fp = os.path.join(DATA, "topic-approve.json")
+            try: ids = json.load(open(fp))
+            except Exception: ids = []
+            if tid not in ids: ids.append(tid)
+            json.dump(ids, open(fp, "w")); kick_bot()
+            return self._send(200, {"approved": tid, "note": "The bot adds it to the download queue within 2 minutes."})
         if self.path == "/api/runnow":
             open(os.path.join(DATA, "run-now"), "w").close(); return self._send(200, {"runNowPending": True})
         self._send(404, {"error": "not found"})

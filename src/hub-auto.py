@@ -178,6 +178,13 @@ def sync_views(st):
     # AI doctor's latest report -> local cache for the dashboard server (which cannot read the NAS)
     dl = hl.rtext(os.path.join(hl.HUB, "doctor", "latest.json"))
     if dl is not None and dl != rd(os.path.join(D, "doctor.cache.json")): hl.put(os.path.join(D, "doctor.cache.json"), dl)
+    # recommended-topic results + queue names, so this Mac's dashboard shows 'added' / 'in queue' without reading the NAS itself
+    tq = hl.jload(os.path.join(hl.HUB, "topic-queue.json"), None)
+    if tq is not None:
+        tc = json.dumps({"done": hl.jload(os.path.join(hl.HUB, "topic-suggest.json"), {}) or {},
+                         "queue_names": [t.get("name", "") for t in tq.get("topics", [])], "queue_folders": [t.get("folder", "") for t in tq.get("topics", [])],
+                         "active": sum(1 for t in tq.get("topics", []) if t.get("status") == "active")})
+        if tc != rd(os.path.join(D, "topics.cache.json")): hl.put(os.path.join(D, "topics.cache.json"), tc)
     # AI handoff files (rules + running log) mirrored to the NAS so every computer can read them; only the Mac that has them writes
     for nm in ("AGENTS.md", "MEMORY.md"):
         src, dst = os.path.join(H, nm), os.path.join(hl.HUB, "ai", nm)
