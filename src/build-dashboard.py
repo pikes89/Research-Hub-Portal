@@ -380,6 +380,9 @@ h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "doctor-view.js"),
 h = h.replace("</style>", open(os.path.join(HERE, "host-view.css"), encoding="utf-8").read() + "</style>", 1)
 h = h.replace("</head>", "<script>try{var _h=localStorage.getItem('rh_host');if(_h)document.documentElement.dataset.host=_h}catch(e){}</script></head>", 1)
 h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "host-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
+# layout shell (shell-view.js): four sections + working sidebar menu; moves the cards built above, removes nothing. Keep it last.
+h = h.replace("</style>", open(os.path.join(HERE, "shell-view.css"), encoding="utf-8").read() + "</style>", 1)
+h = h.replace("</body>", "<script>" + open(os.path.join(HERE, "shell-view.js"), encoding="utf-8").read().replace("</", "<\\/") + "</script></body>", 1)
 open(OUT, "w", encoding="utf-8").write(h)
 if os.path.isdir(NAS_SHARE + "/research-archive"):
     shutil.copy(OUT, NAS_SHARE + "/research-archive/dashboard.html")

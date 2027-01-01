@@ -1,0 +1,69 @@
+/* Layout shell (shell-view.js): four sections on a 12-column grid, sticky header and sidebar, equal-height rows */
+html{scroll-behavior:smooth;scrollbar-color:var(--line) transparent}
+::selection{background:var(--teal);color:var(--bg)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:2px solid var(--bg)}::-webkit-scrollbar-track{background:transparent}
+body{font-variant-numeric:tabular-nums}
+/* sidebar: stays in view, works as the section menu */
+html.shell aside{position:sticky;top:0;height:100vh;overflow-y:auto;align-self:flex-start}
+.sxnav{display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
+.sxnav a.on,.sxnav a[aria-current]{color:var(--teal);border-left-color:var(--teal);background:linear-gradient(90deg,color-mix(in srgb,var(--teal) 16%,transparent),transparent)}
+html.shell aside a.on:not(.sxnav a){color:var(--mut);border-left-color:transparent;background:none}
+.sxlater{display:flex;flex-direction:column;gap:2px}
+.sxlater .soon{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;color:var(--mut);opacity:.6;font-size:12.5px;cursor:default}
+.sxlater .soon i{font-style:normal;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+/* main column: wider on big screens, sections with clear separation */
+html.shell main{padding:0 clamp(16px,2.4vw,36px) 56px;max-width:1680px}
+.sxtop{position:sticky;top:0;z-index:20;margin:0 calc(-1 * clamp(16px,2.4vw,36px)) 6px!important;padding:14px clamp(16px,2.4vw,36px);flex-wrap:wrap;
+  background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.sxtop input{min-width:220px}
+.mnav{display:none}
+.sx{scroll-margin-top:84px;padding-top:34px}
+.sx:first-of-type{padding-top:14px}
+.sxh{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sxt{margin:0;font:600 20px/1.2 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.sxd{margin:0;color:var(--mut);font-size:12px}
+.sxg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch}
+.sxg>.sxi{margin:0!important;min-width:0}
+/* inner rows follow the same rhythm */
+.sxg>#hostbar{margin:0}
+.sxg>.hero,.sxg>.grid,.sxg>.row{margin:0;gap:16px}
+.sxg>.hero{grid-template-columns:minmax(240px,300px) minmax(170px,220px) 1fr}
+.sxg>.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sxg>.grid>.kpi{min-width:0}
+.sxg>.hero .glass{padding:16px 20px}
+.sxg>.hero .clk .t{font-size:46px}.sxg>.hero .clk.utc .t{font-size:34px}
+/* attention (AI doctor) and controls share one row, same height; long reports scroll inside */
+.sxatt,.sxctl{display:flex;flex-direction:column}
+.sxatt #drb{flex:1;max-height:340px;overflow:auto;padding-right:4px}
+.sxctl .macs{flex:1}
+/* topics + years: equal height, the long topic list folds */
+.sxg>.row.r2{grid-template-columns:1fr 1fr}
+.sxg>.row.r2>.card{display:flex;flex-direction:column}
+.sxg>.row.r2 #bars{flex:1;max-height:190px;align-self:center;width:100%}
+.sxg>.row.r2>.card>.flex{flex:1;align-items:center;flex-wrap:wrap}
+#leg.fold:not(.all)>:nth-child(n+9){display:none}
+#leg.all{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:3px 18px;max-height:360px;overflow:auto}
+.fold-b{margin-top:12px;align-self:flex-start}
+.btn.sm{padding:5px 12px;font-size:12px}
+/* storage strip: hybrid storage + filters side by side above the table (was a mostly empty side column) */
+.sxstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.sxstrip>.card{margin:0!important}
+/* open data: 12 series until asked */
+#od.fold:not(.all) .odg>:nth-child(n+13){display:none}
+/* tables: calmer rows, numbers aligned */
+.sx table td,.sx table th{font-variant-numeric:tabular-nums}
+/* responsive */
+@media(max-width:1180px){.sxatt,.sxctl{grid-column:span 12!important}.sxg>.hero{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){
+  .mnav{display:flex;gap:6px;width:100%;overflow-x:auto}
+  .mnav a{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:99px;color:var(--mut);text-decoration:none;font-size:12px}
+  .mnav a.on{color:var(--bg);background:var(--teal);border-color:var(--teal)}
+  .sxg{gap:12px}.sxg>.sxi{grid-column:span 12!important}
+  .sxg>.row.r2,.sxg>.hero{grid-template-columns:1fr}
+  .sx{scroll-margin-top:60px}
+  .sxtop{position:relative;gap:8px}.sxtop .btn{padding:7px 11px;font-size:12px}.sxtop input{min-width:0;flex-basis:100%}
+  .sx .req,.sx .filters{flex-wrap:wrap}.sx .req input{flex-basis:100%;min-width:0}
+  .sxg>.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sxg>.grid>.kpi svg{display:none}.sxg>.grid>.kpi b{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
